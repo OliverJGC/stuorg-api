@@ -52,6 +52,7 @@ export function createOrganizationService(database: PrismaClient, auth: AuthClie
             id: authUser.userId,
             firstName,
             lastName,
+            email,
           },
         });
 

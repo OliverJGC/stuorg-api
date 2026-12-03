@@ -69,7 +69,12 @@ describe("organizationService", () => {
       password: "example-password",
     });
     expect(createUser).toHaveBeenCalledWith({
-      data: { id: "auth-user-id", firstName: "Alex", lastName: "Rivera" },
+      data: {
+        id: "auth-user-id",
+        firstName: "Alex",
+        lastName: "Rivera",
+        email: "alex@miners.utep.edu",
+      },
     });
     expect(createOrganization).toHaveBeenCalledWith({ data: { name: "Engineering Club" } });
     expect(createMembership).toHaveBeenCalledWith({

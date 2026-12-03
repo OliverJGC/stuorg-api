@@ -3,7 +3,7 @@ import express, { type Request, type Response } from "express";
 import request from "supertest";
 
 import { captureLogs } from "../../mocks/captureLogs.js";
-import { unexpectedErrorMiddleware } from "../../src/middleware/unexpectedErrorMiddleware.js";
+import { handleErrorMiddleware } from "../../src/middleware/handleErrorMiddleware.js";
 import { API_MESSAGE } from "../../src/utils/constants.js";
 
 describe("unexpectedErrorMiddleware", () => {
@@ -11,7 +11,7 @@ describe("unexpectedErrorMiddleware", () => {
     const log = captureLogs();
     const destroy = jest.fn();
     const next = jest.fn();
-    unexpectedErrorMiddleware(
+    handleErrorMiddleware[1](
       new Error("private-message"),
       {} as Request,
       { headersSent: true, destroy } as unknown as Response,
@@ -29,7 +29,7 @@ describe("unexpectedErrorMiddleware", () => {
     app.get("/failure", () => {
       throw new Error("Internal failure");
     });
-    app.use(unexpectedErrorMiddleware);
+    app.use(...handleErrorMiddleware);
     const response = await request(app).get("/failure");
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ message: API_MESSAGE.INTERNAL_SERVER_ERROR });

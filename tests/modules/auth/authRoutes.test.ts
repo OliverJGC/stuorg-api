@@ -1,21 +1,23 @@
 import { jest } from "@jest/globals";
 import express from "express";
+import cookieParser from "cookie-parser";
 import request from "supertest";
 import { createAuthRouter } from "../../../src/modules/auth/authRoutes.js";
+import { createAuthOriginMiddleware } from "../../../src/middleware/authOriginMiddleware.js";
 import { HttpError } from "../../../src/types/httpError.js";
 import type { AuthService } from "../../../src/modules/auth/authService.js";
+import { createCookieOptions } from "../../../src/utils/cookies.js";
 
 const service = {
   signIn: jest.fn<AuthService["signIn"]>(),
-  restore: jest.fn<AuthService["restore"]>(),
+  authenticateSession: jest.fn<AuthService["authenticateSession"]>(),
   signOut: jest.fn<AuthService["signOut"]>(),
 };
 const app = express();
+app.locals.cookieOptions = createCookieOptions({ environment: "test" });
 app.use(express.json());
-app.use(
-  "/auth",
-  createAuthRouter(service, { environment: "test", corsOrigins: ["http://localhost:3000"] }),
-);
+app.use(cookieParser());
+app.use("/auth", createAuthOriginMiddleware(["http://localhost:3000"]), createAuthRouter(service));
 const origin = "http://localhost:3000";
 const session = { accessToken: "access", refreshToken: "refresh", expiresIn: 3600 };
 
@@ -31,7 +33,22 @@ describe("auth routes", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ ok: true });
     expect(response.headers["set-cookie"].join(" ")).toContain("HttpOnly");
+    expect(response.headers["set-cookie"].join(" ")).not.toContain("Secure");
     expect(JSON.stringify(response.body)).not.toContain("refresh");
+  });
+
+  it("sets secure cookies in production", async () => {
+    app.locals.cookieOptions = createCookieOptions({ environment: "production" });
+    service.signIn.mockResolvedValue(session);
+    try {
+      const response = await request(app)
+        .post("/auth/sign-in")
+        .set("Origin", origin)
+        .send({ email: "a@utep.edu", password: "secret" });
+      expect(response.headers["set-cookie"].join(" ")).toContain("Secure");
+    } finally {
+      app.locals.cookieOptions = createCookieOptions({ environment: "test" });
+    }
   });
 
   it("returns a generic response for invalid credentials", async () => {
@@ -45,7 +62,7 @@ describe("auth routes", () => {
   });
 
   it("returns an unavailable response without clearing sessions on provider failure", async () => {
-    service.restore.mockRejectedValue(new HttpError("private provider detail", 503));
+    service.authenticateSession.mockRejectedValue(new HttpError("private provider detail", 503));
     const response = await request(app)
       .get("/auth/session")
       .set("Origin", origin)
@@ -70,8 +87,17 @@ describe("auth routes", () => {
 
   it("returns the profile and memberships and updates refreshed cookies", async () => {
     const user = { id: "user-one", firstName: "Alex", lastName: "Rivera" };
-    const memberships = [{ id: "one", name: "Club", role: "Member", isAdmin: false }];
-    service.restore.mockResolvedValue({
+    const memberships = [
+      {
+        id: "one",
+        userId: "user-one",
+        organizationId: "org-one",
+        organization: { name: "Club" },
+        role: "Member",
+        isAdmin: false,
+      },
+    ];
+    service.authenticateSession.mockResolvedValue({
       user,
       memberships,
       refreshedSession: session,
@@ -87,7 +113,11 @@ describe("auth routes", () => {
 
   it("returns the session data without setting cookies when no tokens were refreshed", async () => {
     const user = { id: "user-one", firstName: "Alex", lastName: "Rivera" };
-    service.restore.mockResolvedValue({ user, memberships: [], refreshedSession: undefined });
+    service.authenticateSession.mockResolvedValue({
+      user,
+      memberships: [],
+      refreshedSession: undefined,
+    });
 
     const response = await request(app)
       .get("/auth/session")
@@ -100,7 +130,7 @@ describe("auth routes", () => {
   });
 
   it("returns a generic error when profile lookup throws", async () => {
-    service.restore.mockRejectedValue(new Error("Record not found"));
+    service.authenticateSession.mockRejectedValue(new Error("Record not found"));
     const response = await request(app)
       .get("/auth/session")
       .set("Origin", origin)
@@ -135,7 +165,7 @@ test.each([401, 503])("handles sign-out failure %i", async (status) => {
 });
 
 test("clears cookies when session restoration fails with 401", async () => {
-  service.restore.mockRejectedValueOnce(new HttpError("expired", 401));
+  service.authenticateSession.mockRejectedValueOnce(new HttpError("expired", 401));
   const response = await request(app)
     .get("/auth/session")
     .set("Origin", origin)
@@ -144,10 +174,12 @@ test("clears cookies when session restoration fails with 401", async () => {
   expect(response.headers["set-cookie"]).toBeDefined();
 });
 
-test("ignores malformed cookie encoding", async () => {
+test("passes malformed cookie encoding to session validation", async () => {
+  service.authenticateSession.mockRejectedValue(new HttpError("Invalid session", 401));
   const response = await request(app)
     .get("/auth/session")
     .set("Origin", origin)
     .set("Cookie", "stuorg_access=%ZZ");
   expect(response.status).toBe(401);
+  expect(service.authenticateSession).toHaveBeenCalledWith("%ZZ", undefined);
 });

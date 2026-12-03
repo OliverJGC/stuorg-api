@@ -1,23 +1,25 @@
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
 import type { Logger } from "pino";
 
 import { createLogger } from "./infrastructure/logging/logger.js";
 import { createHttpLoggingMiddleware } from "./middleware/httpLoggingMiddleware.js";
-import { notFoundMiddleware } from "./middleware/notFoundMiddleware.js";
-import { unexpectedErrorMiddleware } from "./middleware/unexpectedErrorMiddleware.js";
-import { requestErrorMiddleware } from "./middleware/requestErrorMiddleware.js";
+import { handleErrorMiddleware } from "./middleware/handleErrorMiddleware.js";
 import { authService, organizationService } from "./infrastructure/createDependencies.js";
 import { createAuthRouter } from "./modules/auth/authRoutes.js";
 import { createOrganizationRouter } from "./modules/organizations/organizationRoutes.js";
 import type { RuntimeConfig } from "./types/config.js";
+import { createCookieOptions } from "./utils/cookies.js";
+import { requireAuthMiddleware } from "./middleware/requiereAuthMiddleware.js";
 
 export function createApp(
   config: RuntimeConfig,
   logger: Logger = createLogger(config),
 ): express.Express {
   const app = express();
+  app.locals.cookieOptions = createCookieOptions(config);
   app.use(...createHttpLoggingMiddleware(logger));
   app.disable("x-powered-by");
   app.set("trust proxy", false);
@@ -38,6 +40,7 @@ export function createApp(
     }),
   );
   app.use(express.json({ inflate: false, limit: "100kb" }));
+  app.use(cookieParser());
 
   app.use(
     "/auth",
@@ -45,8 +48,10 @@ export function createApp(
       response.locals.logRoutePrefix = "/auth";
       next();
     },
-    createAuthRouter(authService, config),
+    createAuthRouter(authService),
   );
+
+  app.use(requireAuthMiddleware(authService));
 
   app.use(
     "/organizations",
@@ -57,9 +62,7 @@ export function createApp(
     createOrganizationRouter(organizationService),
   );
 
-  app.use(requestErrorMiddleware);
-  app.use(notFoundMiddleware);
-  app.use(unexpectedErrorMiddleware);
+  app.use(...handleErrorMiddleware);
 
   return app;
 }

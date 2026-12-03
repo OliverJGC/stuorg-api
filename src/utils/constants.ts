@@ -42,3 +42,6 @@ export const HTTP_STATUS_MESSAGES: Record<number, string> = {
   500: API_MESSAGE.INTERNAL_SERVER_ERROR,
   503: API_MESSAGE.SERVICE_UNAVAILABLE,
 };
+
+export const ACCESS_COOKIE = "stuorg_access";
+export const REFRESH_COOKIE = "stuorg_refresh";

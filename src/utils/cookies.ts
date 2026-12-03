@@ -1,18 +1,33 @@
-import type { Request } from "express";
+import type { CookieOptions, Response } from "express";
+import type { AuthSession } from "../modules/auth/types.js";
+import type { RuntimeConfig } from "../types/config.js";
+import { ACCESS_COOKIE, REFRESH_COOKIE } from "./constants.js";
 
-export function readCookie(request: Request, name: string): string | undefined {
-  const pair = request.headers.cookie
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`));
+export function setSessionCookies(
+  response: Response,
+  session: AuthSession,
+  options: CookieOptions,
+) {
+  response.cookie(ACCESS_COOKIE, session.accessToken, {
+    ...options,
+    maxAge: session.expiresIn * 1000,
+  });
+  response.cookie(REFRESH_COOKIE, session.refreshToken, {
+    ...options,
+    maxAge: 365 * 24 * 60 * 60 * 1000,
+  });
+}
 
-  if (!pair) {
-    return undefined;
-  }
+export function clearSessionCookies(response: Response, options: CookieOptions) {
+  response.clearCookie(ACCESS_COOKIE, options);
+  response.clearCookie(REFRESH_COOKIE, options);
+}
 
-  try {
-    return decodeURIComponent(pair.slice(name.length + 1));
-  } catch {
-    return undefined;
-  }
+export function createCookieOptions(config: Pick<RuntimeConfig, "environment">): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: config.environment === "production",
+    sameSite: "lax",
+    path: "/",
+  };
 }

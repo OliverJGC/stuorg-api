@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 
 import { HttpError } from "../../types/httpError.js";
-import type { AuthSession, Membership, ProviderSession, SessionUser } from "./types.js";
+import type { AuthSession, ProviderSession, RestoredSession, SessionUser } from "./types.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
 
 export function createAuthService(database: PrismaClient, baseUrl: string, apiKey: string) {
@@ -116,35 +116,41 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
       return sessionRequest({ email, password }, "password");
     },
 
-    async restore(
+    async authenticateSession(
       accessToken: string | undefined,
       refreshToken: string | undefined,
-    ): Promise<{
-      user: SessionUser;
-      memberships: Membership[];
-      refreshedSession: AuthSession | undefined;
-    }> {
+    ): Promise<RestoredSession> {
+      // Validate the access token before loading user data.
       let userId = accessToken ? await getUser(accessToken) : null;
       let refreshedSession: AuthSession | undefined;
 
+      // Refresh ONLY when the access token is missing or rejected.
       if (!userId && refreshToken) {
         refreshedSession = await sessionRequest({ refresh_token: refreshToken }, "refresh_token");
         userId = await getUser(refreshedSession.accessToken);
       }
 
+      // If the user ID is still not available, it means the session is invalid or expired.
       if (!userId) {
-        getLogger().warn({ operation: "restore", status: 401 }, "[authService] Session expired");
+        getLogger().warn(
+          { operation: "authenticateSession", status: 401 },
+          "[authService] Session expired",
+        );
         throw new HttpError("Session expired", 401);
       }
 
+      // Load the authenticated user and their organization memberships.
       const user = await database.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { id: true, firstName: true, lastName: true },
+        select: { id: true, firstName: true, lastName: true, email: true },
       });
 
-      const rows = await database.membership.findMany({
+      // Load the user's memberships from the database, including organization names.
+      const membershipsFromDatabase = await database.membership.findMany({
         where: { userId: user.id },
         select: {
+          id: true,
+          userId: true,
           organizationId: true,
           organization: { select: { name: true } },
           role: true,
@@ -153,15 +159,11 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
         orderBy: { organization: { name: "asc" } },
       });
 
-      const memberships = rows.map((row) => ({
-        id: row.organizationId,
-        name: row.organization.name,
-        role: row.role,
-        isAdmin: row.isAdmin,
-      }));
-
-      getLogger().info({ operation: "restore" }, "[authService] Restored session and memberships");
-      return { user, memberships, refreshedSession };
+      getLogger().info(
+        { operation: "authenticateSession" },
+        "[authService] Authenticated session and loaded memberships",
+      );
+      return { user, memberships: membershipsFromDatabase, refreshedSession };
     },
 
     async signOut(

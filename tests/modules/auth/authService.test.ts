@@ -23,14 +23,30 @@ beforeEach(() => {
 test("validates the token and scopes memberships to the authenticated user", async () => {
   fetchMock.mockResolvedValueOnce(json({ id: "user-one" }));
   findMany.mockResolvedValueOnce([
-    { organizationId: "org", organization: { name: "Club" }, role: "Member", isAdmin: false },
+    {
+      id: "membership",
+      userId: "user",
+      organizationId: "org",
+      organization: { name: "Club" },
+      role: "Member",
+      isAdmin: false,
+    },
   ]);
-  const result = await service.restore("access", "refresh");
+  const result = await service.authenticateSession("access", "refresh");
   expect(result.user).toEqual(user);
   expect(findUniqueOrThrow).toHaveBeenCalledWith(
     expect.objectContaining({ where: { id: user.id } }),
   );
-  expect(result.memberships).toEqual([{ id: "org", name: "Club", role: "Member", isAdmin: false }]);
+  expect(result.memberships).toEqual([
+    {
+      id: "membership",
+      userId: "user",
+      organizationId: "org",
+      organization: { name: "Club" },
+      role: "Member",
+      isAdmin: false,
+    },
+  ]);
   expect(result).toHaveProperty("refreshedSession", undefined);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-one" } }));
@@ -44,7 +60,7 @@ test("refreshes an expired session and validates the new access token", async ()
     )
     .mockResolvedValueOnce(json({ id: "user-one" }));
   findMany.mockResolvedValueOnce([]);
-  const result = await service.restore("expired", "refresh");
+  const result = await service.authenticateSession("expired", "refresh");
   expect(result.user).toEqual(user);
   expect(result.memberships).toEqual([]);
   expect(result.refreshedSession).toEqual({
@@ -59,7 +75,7 @@ test("propagates profile lookup errors", async () => {
   const error = new Error("Record not found");
   fetchMock.mockResolvedValueOnce(json({ id: "user-one" }));
   findUniqueOrThrow.mockRejectedValueOnce(error);
-  await expect(service.restore("access", "refresh")).rejects.toBe(error);
+  await expect(service.authenticateSession("access", "refresh")).rejects.toBe(error);
   expect(findMany).not.toHaveBeenCalled();
 });
 
@@ -67,12 +83,16 @@ test("rejects invalid credentials and expired refresh tokens safely", async () =
   fetchMock.mockResolvedValueOnce(json({ message: "private provider detail" }, 400));
   await expect(service.signIn("a@utep.edu", "wrong")).rejects.toMatchObject({ status: 401 });
   fetchMock.mockResolvedValueOnce(json({}, 400));
-  await expect(service.restore(undefined, "expired")).rejects.toMatchObject({ status: 401 });
+  await expect(service.authenticateSession(undefined, "expired")).rejects.toMatchObject({
+    status: 401,
+  });
 });
 
 test("distinguishes provider outages from expired sessions", async () => {
   fetchMock.mockRejectedValueOnce(new Error("network details"));
-  await expect(service.restore("access", "refresh")).rejects.toMatchObject({ status: 503 });
+  await expect(service.authenticateSession("access", "refresh")).rejects.toMatchObject({
+    status: 503,
+  });
   expect(findMany).not.toHaveBeenCalled();
 });
 
@@ -105,14 +125,20 @@ test.each([json({}, 500), new Response("invalid"), json({}), json({ id: "" })])(
   "rejects provider user lookup failures",
   async (response) => {
     fetchMock.mockResolvedValueOnce(response);
-    await expect(service.restore("access", undefined)).rejects.toMatchObject({ status: 503 });
+    await expect(service.authenticateSession("access", undefined)).rejects.toMatchObject({
+      status: 503,
+    });
   },
 );
 
 test("rejects a missing or forbidden session", async () => {
-  await expect(service.restore(undefined, undefined)).rejects.toMatchObject({ status: 401 });
+  await expect(service.authenticateSession(undefined, undefined)).rejects.toMatchObject({
+    status: 401,
+  });
   fetchMock.mockResolvedValueOnce(json({}, 403));
-  await expect(service.restore("access", undefined)).rejects.toMatchObject({ status: 401 });
+  await expect(service.authenticateSession("access", undefined)).rejects.toMatchObject({
+    status: 401,
+  });
 });
 
 test("signs out using a refreshed token", async () => {

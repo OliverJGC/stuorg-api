@@ -149,9 +149,10 @@ describe("HTTP logging", () => {
     const missing = await request(app).get("/private-path?token=private-token");
     expect(malformed.status).toBe(400);
     expect(missing.status).toBe(404);
-    expect(events()).toHaveLength(2);
+    expect(events()).toHaveLength(3);
     expect(events()).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ status: 400, level: 50, msg: "Invalid JSON request body" }),
         expect.objectContaining({ status: 400, route: "<unmatched>", level: 40 }),
         expect.objectContaining({ status: 404, route: "<unmatched>", level: 40 }),
       ]),

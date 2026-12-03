@@ -6,6 +6,7 @@ import { createOrganizationService } from "../modules/organizations/organization
 import type { ApplicationDependencies, RuntimeConfig } from "../types/config.js";
 import { createSupabaseAuthClient } from "./auth/supabaseAuthClient.js";
 import { getLogger } from "./logging/logger.js";
+import { createMembershipService } from "../modules/memberships/membershipService.js";
 
 const DATABASE_POOL_DEFAULTS = {
   connect_timeout: "3",
@@ -34,9 +35,10 @@ export function createDependencies(config: RuntimeConfig): ApplicationDependenci
   getLogger().debug("Initialized application services");
 
   return {
-    organizationService: createOrganizationService(database, auth),
     authService: createAuthService(database, config.supabaseUrl, config.supabaseServiceRoleKey),
+    organizationService: createOrganizationService(database, auth),
+    membershipService: createMembershipService(database),
   };
 }
 
-export const { organizationService, authService } = createDependencies(getRuntimeConfig());
+export const { authService, organizationService, membershipService } = createDependencies(getRuntimeConfig());
