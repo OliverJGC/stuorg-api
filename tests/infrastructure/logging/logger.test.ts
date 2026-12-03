@@ -1,4 +1,4 @@
-import { Writable } from "node:stream";
+import { captureLogger } from "../../mocks/loggingMocks.js";
 
 import { getLoggingConfig, getRuntimeConfig } from "../../../src/config/runtimeConfig.js";
 import {
@@ -6,19 +6,6 @@ import {
   getLogger,
   runWithLogger,
 } from "../../../src/infrastructure/logging/logger.js";
-
-function captureLogger() {
-  const lines: string[] = [];
-  const destination = new Writable({
-    write(chunk, _encoding, callback) {
-      lines.push(String(chunk));
-      callback();
-    },
-  });
-  const logger = createLogger({ environment: "production", logLevel: "debug" }, destination);
-
-  return { logger, lines };
-}
 
 describe("logging configuration", () => {
   it.each([

@@ -1,33 +1,23 @@
 import { jest } from "@jest/globals";
 import request from "supertest";
 
-import { createAppConfig } from "../../../mocks/createAppConfig.js";
-import type { OrganizationService } from "../../../src/modules/organizations/organizationService.js";
+import { createAppConfig } from "../../mocks/configMocks.js";
+import { createAuthenticatedServiceMock, mockAccessCookie } from "../../mocks/authMocks.js";
+import {
+  createOrganizationServiceMock,
+  mockOrganizationInput as input,
+} from "../../mocks/organizationMocks.js";
 import { API_MESSAGE } from "../../../src/utils/constants.js";
 import { HttpError } from "../../../src/types/httpError.js";
 
-const organizationService = {
-  createOrganization: jest.fn<OrganizationService["createOrganization"]>(),
-  validateOrganizationName: jest.fn<OrganizationService["validateOrganizationName"]>(),
-};
+const organizationService = createOrganizationServiceMock();
 
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
   organizationService,
-  authService: undefined,
+  authService: createAuthenticatedServiceMock(),
 }));
 
 const { createApp } = await import("../../../src/app.js");
-
-const input = {
-  name: "Engineering Club",
-  admin: {
-    firstName: "Alex",
-    lastName: "Rivera",
-    email: "alex@miners.utep.edu",
-    password: "example-password",
-    role: "President",
-  },
-};
 
 describe("organization routes", () => {
   beforeEach(() => {
@@ -61,6 +51,7 @@ describe("organization routes", () => {
     const app = createApp(createAppConfig);
     const response = await request(app)
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .send({ name: "Engineering Club" });
     expect(response.status).toBe(503);
     expect(response.body).toEqual({ message: API_MESSAGE.SERVICE_UNAVAILABLE });
@@ -70,6 +61,7 @@ describe("organization routes", () => {
     organizationService.validateOrganizationName.mockRejectedValue(new Error("private details"));
     const response = await request(createApp(createAppConfig))
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .send({ name: "Club" });
     expect(response.status).toBe(500);
     expect(response.body).toEqual({ message: API_MESSAGE.INTERNAL_SERVER_ERROR });
@@ -90,6 +82,7 @@ describe("organization routes", () => {
     const app = createApp(createAppConfig);
     const response = await request(app)
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .send({ name: "  Engineering Club  " });
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ name: "Engineering Club", available: true });
@@ -103,6 +96,7 @@ describe("organization routes", () => {
     });
     const response = await request(createApp(createAppConfig))
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .send({ name: "Engineering Club" });
     expect(response.body).toEqual({
       name: "Engineering Club",
@@ -115,6 +109,7 @@ describe("organization routes", () => {
     const app = createApp(createAppConfig);
     const response = await request(app)
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .send({ name: " " });
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ message: API_MESSAGE.INVALID_INPUT });
@@ -182,6 +177,7 @@ describe("organization routes", () => {
     const app = createApp(createAppConfig);
     const response = await request(app)
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .set("Content-Type", "application/json")
       .send("{");
     expect(response.status).toBe(400);
@@ -201,6 +197,7 @@ describe("organization routes", () => {
     const app = createApp(createAppConfig);
     const response = await request(app)
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .set("Content-Type", "application/json")
       .set("Content-Encoding", "gzip")
       .send('{"name":"Engineering Club"}');

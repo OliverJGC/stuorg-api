@@ -41,4 +41,5 @@ export function createDependencies(config: RuntimeConfig): ApplicationDependenci
   };
 }
 
-export const { authService, organizationService, membershipService } = createDependencies(getRuntimeConfig());
+export const { authService, organizationService, membershipService } =
+  createDependencies(getRuntimeConfig());

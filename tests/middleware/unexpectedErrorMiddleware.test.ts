@@ -2,7 +2,7 @@ import { jest } from "@jest/globals";
 import express, { type Request, type Response } from "express";
 import request from "supertest";
 
-import { captureLogs } from "../../mocks/captureLogs.js";
+import { captureLogs } from "../mocks/loggingMocks.js";
 import { handleErrorMiddleware } from "../../src/middleware/handleErrorMiddleware.js";
 import { API_MESSAGE } from "../../src/utils/constants.js";
 

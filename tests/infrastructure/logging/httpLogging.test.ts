@@ -4,8 +4,10 @@ import { Prisma } from "@prisma/client";
 import request from "supertest";
 import express from "express";
 
-import { createAppConfig } from "../../../mocks/createAppConfig.js";
-import { createOrganizationDependencies } from "../../../mocks/organizationDependencies.js";
+import { createAuthenticatedServiceMock, mockAccessCookie } from "../../mocks/authMocks.js";
+import { captureLogger } from "../../mocks/loggingMocks.js";
+import { createAppConfig } from "../../mocks/configMocks.js";
+import { createOrganizationDependencies } from "../../mocks/organizationMocks.js";
 import { createSupabaseAuthClient } from "../../../src/infrastructure/auth/supabaseAuthClient.js";
 import { createLogger } from "../../../src/infrastructure/logging/logger.js";
 import { createHttpLoggingMiddleware } from "../../../src/middleware/httpLoggingMiddleware.js";
@@ -13,7 +15,7 @@ import { createHttpLoggingMiddleware } from "../../../src/middleware/httpLogging
 const dependencies = createOrganizationDependencies();
 const auth = createSupabaseAuthClient("https://project.supabase.co", "private-key");
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
-  authService: undefined,
+  authService: createAuthenticatedServiceMock(),
   organizationService: dependencies.organizationService,
 }));
 const { createApp } = await import("../../../src/app.js");
@@ -30,14 +32,7 @@ type LogEvent = {
 };
 
 function captureApp() {
-  const lines: string[] = [];
-  const destination = new Writable({
-    write(chunk, _encoding, callback) {
-      lines.push(String(chunk));
-      callback();
-    },
-  });
-  const logger = createLogger({ environment: "production", logLevel: "debug" }, destination);
+  const { logger, lines } = captureLogger();
 
   return {
     app: createApp(createAppConfig, logger),
@@ -146,7 +141,9 @@ describe("HTTP logging", () => {
       .post("/organizations?password=private-query")
       .set("Content-Type", "application/json")
       .send('{"password":"private-body"');
-    const missing = await request(app).get("/private-path?token=private-token");
+    const missing = await request(app)
+      .get("/private-path?token=private-token")
+      .set("Cookie", mockAccessCookie);
     expect(malformed.status).toBe(400);
     expect(missing.status).toBe(404);
     expect(events()).toHaveLength(3);
@@ -165,6 +162,7 @@ describe("HTTP logging", () => {
     dependencies.findFirst.mockRejectedValue(new Error("private-error-message"));
     const response = await request(app)
       .post("/organizations/name-availability")
+      .set("Cookie", mockAccessCookie)
       .send({ name: "Club" });
     expect(response.status).toBe(500);
     const summaries = events().filter((event) => event.duration_ms !== undefined);
@@ -181,7 +179,10 @@ describe("HTTP logging", () => {
     });
     const responses = await Promise.all([
       request(app).post("/organizations").send(input),
-      request(app).post("/organizations/name-availability").send({ name: "Club" }),
+      request(app)
+        .post("/organizations/name-availability")
+        .set("Cookie", mockAccessCookie)
+        .send({ name: "Club" }),
     ]);
     const firstId: unknown = responses[0]?.headers["x-request-id"];
     const secondId: unknown = responses[1]?.headers["x-request-id"];

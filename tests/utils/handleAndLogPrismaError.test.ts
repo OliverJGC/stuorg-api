@@ -2,7 +2,7 @@ import { jest } from "@jest/globals";
 import { Prisma } from "@prisma/client";
 
 import { handleAndLogPrismaError } from "../../src/utils/handleAndLogPrismaError.js";
-import { captureLogs } from "../../mocks/captureLogs.js";
+import { captureLogs } from "../mocks/loggingMocks.js";
 import { HttpError } from "../../src/types/httpError.js";
 
 describe("handleAndLogPrismaError", () => {
