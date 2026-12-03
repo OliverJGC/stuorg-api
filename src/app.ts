@@ -51,7 +51,7 @@ export function createApp(
     createAuthRouter(authService),
   );
 
-  app.use(requireAuthMiddleware(authService));
+  const requireAuth = requireAuthMiddleware(authService);
 
   app.use(
     "/organizations",
@@ -59,9 +59,10 @@ export function createApp(
       response.locals.logRoutePrefix = "/organizations";
       next();
     },
-    createOrganizationRouter(organizationService),
+    createOrganizationRouter(organizationService, requireAuth),
   );
 
+  app.use(requireAuth);
   app.use(...handleErrorMiddleware);
 
   return app;

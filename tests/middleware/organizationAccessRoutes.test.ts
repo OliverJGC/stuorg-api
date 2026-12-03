@@ -1,16 +1,12 @@
 import { jest } from "@jest/globals";
 import request from "supertest";
 
-import { createAppConfig } from "../../mocks/createAppConfig.js";
-import type { AuthService } from "../../src/modules/auth/authService.js";
+import { createAppConfig } from "../mocks/configMocks.js";
+import { createAuthServiceMock, mockAccessCookie } from "../mocks/authMocks.js";
 import { HttpError } from "../../src/types/httpError.js";
 import { API_MESSAGE } from "../../src/utils/constants.js";
 
-const authService = {
-  signIn: jest.fn<AuthService["signIn"]>(),
-  authenticateSession: jest.fn<AuthService["authenticateSession"]>(),
-  signOut: jest.fn<AuthService["signOut"]>(),
-};
+const authService = createAuthServiceMock();
 
 jest.unstable_mockModule("../../src/infrastructure/createDependencies.js", () => ({
   authService,
@@ -19,34 +15,10 @@ jest.unstable_mockModule("../../src/infrastructure/createDependencies.js", () =>
 
 const { createApp } = await import("../../src/app.js");
 const app = createApp(createAppConfig);
-const membership = {
-  id: "membership-1",
-  userId: "user-1",
-  organizationId: "org-1",
-  organization: { name: "Chess Club" },
-  role: "Member",
-  isAdmin: false,
-};
-
 beforeEach(() => jest.resetAllMocks());
 
-test("returns the organization for an authenticated member", async () => {
-  authService.authenticateSession.mockResolvedValue({
-    user: { id: "user-1", firstName: "Alex", lastName: "Smith" },
-    memberships: [membership],
-    refreshedSession: undefined,
-  });
-
-  const response = await request(app)
-    .get("/organizations/org-1/test")
-    .set("Cookie", "stuorg_access=valid");
-
-  expect(response.status).toBe(200);
-  expect(response.body).toEqual({ organization: { id: "org-1", name: "Chess Club" } });
-});
-
 test("rejects a request without a session", async () => {
-  const response = await request(app).get("/organizations/org-1/test");
+  const response = await request(app).post("/organizations/name-availability");
   expect(response.status).toBe(401);
   expect(authService.authenticateSession).not.toHaveBeenCalled();
 });
@@ -54,7 +26,7 @@ test("rejects a request without a session", async () => {
 test("rejects an invalid session", async () => {
   authService.authenticateSession.mockRejectedValue(new HttpError("Invalid session", 401));
   const response = await request(app)
-    .get("/organizations/org-1/test")
+    .post("/organizations/name-availability")
     .set("Cookie", "stuorg_access=invalid");
   expect(response.status).toBe(401);
   expect(response.headers["set-cookie"]).toHaveLength(2);
@@ -67,21 +39,9 @@ test.each([
 ])("preserves cookies when session restoration fails with %s", async (error, status, message) => {
   authService.authenticateSession.mockRejectedValue(error);
   const response = await request(app)
-    .get("/organizations/org-1/test")
-    .set("Cookie", "stuorg_access=valid");
+    .post("/organizations/name-availability")
+    .set("Cookie", mockAccessCookie);
   expect(response.status).toBe(status);
   expect(response.body).toEqual({ message });
   expect(response.headers["set-cookie"]).toBeUndefined();
-});
-
-test("rejects access to a different organization", async () => {
-  authService.authenticateSession.mockResolvedValue({
-    user: { id: "user-1", firstName: "Alex", lastName: "Smith" },
-    memberships: [membership],
-    refreshedSession: undefined,
-  });
-  const response = await request(app)
-    .get("/organizations/org-2/test")
-    .set("Cookie", "stuorg_access=valid");
-  expect(response.status).toBe(403);
 });

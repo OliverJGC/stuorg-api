@@ -1,12 +1,5 @@
+import { mockValidEnvironment as validEnvironment } from "../mocks/configMocks.js";
 import { getLoggingConfig, getRuntimeConfig } from "../../src/config/runtimeConfig.js";
-
-const validEnvironment = {
-  NODE_ENV: "production",
-  DATABASE_URL: "postgresql://localhost/stuorg",
-  SUPABASE_SERVICE_ROLE_KEY: "key",
-  SUPABASE_URL: "https://example.supabase.co",
-  CORS_ORIGINS: "https://example.com, https://example.com",
-};
 
 describe("runtime configuration", () => {
   it("loads and deduplicates valid configuration", () => {

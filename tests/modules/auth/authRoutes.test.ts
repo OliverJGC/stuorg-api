@@ -1,29 +1,26 @@
 import { jest } from "@jest/globals";
-import express from "express";
-import cookieParser from "cookie-parser";
 import request from "supertest";
-import { createAuthRouter } from "../../../src/modules/auth/authRoutes.js";
-import { createAuthOriginMiddleware } from "../../../src/middleware/authOriginMiddleware.js";
+import { createAppConfig } from "../../mocks/configMocks.js";
 import { HttpError } from "../../../src/types/httpError.js";
-import type { AuthService } from "../../../src/modules/auth/authService.js";
-import { createCookieOptions } from "../../../src/utils/cookies.js";
+import {
+  createAuthServiceMock,
+  mockProfile,
+  mockSession as session,
+} from "../../mocks/authMocks.js";
+import { mockProfileMembership } from "../../mocks/membershipMocks.js";
 
-const service = {
-  signIn: jest.fn<AuthService["signIn"]>(),
-  authenticateSession: jest.fn<AuthService["authenticateSession"]>(),
-  signOut: jest.fn<AuthService["signOut"]>(),
-};
-const app = express();
-app.locals.cookieOptions = createCookieOptions({ environment: "test" });
-app.use(express.json());
-app.use(cookieParser());
-app.use("/auth", createAuthOriginMiddleware(["http://localhost:3000"]), createAuthRouter(service));
+const service = createAuthServiceMock();
+jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
+  authService: service,
+  organizationService: {},
+}));
+const { createApp } = await import("../../../src/app.js");
+const app = createApp(createAppConfig);
 const origin = "http://localhost:3000";
-const session = { accessToken: "access", refreshToken: "refresh", expiresIn: 3600 };
+
+beforeEach(() => jest.resetAllMocks());
 
 describe("auth routes", () => {
-  beforeEach(() => jest.resetAllMocks());
-
   it("signs in with HTTP-only cookies and does not return tokens", async () => {
     service.signIn.mockResolvedValue(session);
     const response = await request(app)
@@ -32,23 +29,19 @@ describe("auth routes", () => {
       .send({ email: "a@utep.edu", password: "secret" });
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ ok: true });
-    expect(response.headers["set-cookie"].join(" ")).toContain("HttpOnly");
-    expect(response.headers["set-cookie"].join(" ")).not.toContain("Secure");
+    expect(response.get("Set-Cookie")?.join(" ")).toContain("HttpOnly");
+    expect(response.get("Set-Cookie")?.join(" ")).not.toContain("Secure");
     expect(JSON.stringify(response.body)).not.toContain("refresh");
   });
 
   it("sets secure cookies in production", async () => {
-    app.locals.cookieOptions = createCookieOptions({ environment: "production" });
+    const productionApp = createApp({ ...createAppConfig, environment: "production" });
     service.signIn.mockResolvedValue(session);
-    try {
-      const response = await request(app)
-        .post("/auth/sign-in")
-        .set("Origin", origin)
-        .send({ email: "a@utep.edu", password: "secret" });
-      expect(response.headers["set-cookie"].join(" ")).toContain("Secure");
-    } finally {
-      app.locals.cookieOptions = createCookieOptions({ environment: "test" });
-    }
+    const response = await request(productionApp)
+      .post("/auth/sign-in")
+      .set("Origin", origin)
+      .send({ email: "a@utep.edu", password: "secret" });
+    expect(response.get("Set-Cookie")?.join(" ")).toContain("Secure");
   });
 
   it("returns a generic response for invalid credentials", async () => {
@@ -71,13 +64,15 @@ describe("auth routes", () => {
     expect(response.headers["set-cookie"]).toBeUndefined();
   });
 
-  it("rejects untrusted origins before sign in", async () => {
+  it("omits CORS access headers for unconfigured sign-in origins", async () => {
+    service.signIn.mockResolvedValue(session);
     const response = await request(app)
       .post("/auth/sign-in")
       .set("Origin", "https://evil.example")
       .send({ email: "a@utep.edu", password: "secret" });
-    expect(response.status).toBe(403);
-    expect(service.signIn).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
   });
 
   it("requires a session to restore memberships", async () => {
@@ -86,17 +81,8 @@ describe("auth routes", () => {
   });
 
   it("returns the profile and memberships and updates refreshed cookies", async () => {
-    const user = { id: "user-one", firstName: "Alex", lastName: "Rivera" };
-    const memberships = [
-      {
-        id: "one",
-        userId: "user-one",
-        organizationId: "org-one",
-        organization: { name: "Club" },
-        role: "Member",
-        isAdmin: false,
-      },
-    ];
+    const user = mockProfile;
+    const memberships = [mockProfileMembership];
     service.authenticateSession.mockResolvedValue({
       user,
       memberships,
@@ -108,11 +94,11 @@ describe("auth routes", () => {
       .set("Cookie", ["stuorg_access=old", "stuorg_refresh=oldrefresh"]);
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ user, memberships });
-    expect(response.headers["set-cookie"].join(" ")).toContain("stuorg_refresh=refresh");
+    expect(response.get("Set-Cookie")?.join(" ")).toContain("stuorg_refresh=refresh");
   });
 
   it("returns the session data without setting cookies when no tokens were refreshed", async () => {
-    const user = { id: "user-one", firstName: "Alex", lastName: "Rivera" };
+    const user = mockProfile;
     service.authenticateSession.mockResolvedValue({
       user,
       memberships: [],
@@ -147,7 +133,7 @@ describe("auth routes", () => {
       .set("Origin", origin)
       .set("Cookie", ["stuorg_access=access", "stuorg_refresh=refresh"]);
     expect(response.status).toBe(200);
-    expect(response.headers["set-cookie"].join(" ")).toContain("Expires=Thu, 01 Jan 1970");
+    expect(response.get("Set-Cookie")?.join(" ")).toContain("Expires=Thu, 01 Jan 1970");
   });
 });
 

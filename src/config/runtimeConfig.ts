@@ -66,7 +66,8 @@ const environmentSchema = z
     CORS_ORIGINS: z
       .string()
       .transform((value) => value.split(",").map((origin) => origin.trim()))
-      .pipe(z.array(originSchema).min(1)),
+      .pipe(z.array(originSchema).min(1))
+      .optional(),
   })
   .superRefine((value, context) => {
     if (value.NODE_ENV !== "development" && !value.CORS_ORIGINS) {
@@ -91,9 +92,7 @@ export function getRuntimeConfig(environment: NodeJS.ProcessEnv = process.env): 
   const result = environmentSchema.safeParse(environment);
 
   if (!result.success) {
-    const names = [
-      ...new Set(result.error.issues.map((issue) => String(issue.path[0] ?? "configuration"))),
-    ];
+    const names = [...new Set(result.error.issues.map((issue) => String(issue.path[0])))];
     throw new Error(`Invalid configuration: ${names.join(", ")}`);
   }
 

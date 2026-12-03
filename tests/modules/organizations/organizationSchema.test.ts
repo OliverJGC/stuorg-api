@@ -1,18 +1,8 @@
+import { mockOrganizationInput as validOrganizationInput } from "../../mocks/organizationMocks.js";
 import {
   createOrganizationSchema,
   validateNameSchema,
 } from "../../../src/modules/organizations/organizationSchema.js";
-
-const validOrganizationInput = {
-  name: "Engineering Club",
-  admin: {
-    firstName: "Alex",
-    lastName: "Rivera",
-    email: "alex@miners.utep.edu",
-    password: "example-password",
-    role: "President",
-  },
-};
 
 describe("organization schemas", () => {
   it("normalizes a valid organization name", () => {

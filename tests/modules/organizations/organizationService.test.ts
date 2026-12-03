@@ -3,8 +3,8 @@ import { Prisma } from "@prisma/client";
 
 import { HttpError } from "../../../src/types/httpError.js";
 import { createSupabaseAuthClient } from "../../../src/infrastructure/auth/supabaseAuthClient.js";
-import { captureLogs } from "../../../mocks/captureLogs.js";
-import { createOrganizationDependencies } from "../../../mocks/organizationDependencies.js";
+import { captureLogs } from "../../mocks/loggingMocks.js";
+import { createOrganizationDependencies } from "../../mocks/organizationMocks.js";
 
 describe("organizationService", () => {
   it("checks persisted organization names without regard to case", async () => {
@@ -247,7 +247,11 @@ describe("organization dependency error propagation", () => {
     ).rejects.toMatchObject({ statusCode: 422, message: "Auth request failed" });
     expect(dependencies.transaction).not.toHaveBeenCalled();
     expect(dependencies.auth.deleteUser).not.toHaveBeenCalled();
-    expect(log.calls.filter(([fields]) => fields.dependency === "supabase")).toHaveLength(1);
+    expect(
+      log.calls.filter(([fields]) =>
+        expect.objectContaining({ dependency: "supabase" }).asymmetricMatch(fields),
+      ),
+    ).toHaveLength(1);
     expect(log.calls).toContainEqual([
       expect.objectContaining({ operation: "createUser", status: 422 }),
       "Supabase operation failed",

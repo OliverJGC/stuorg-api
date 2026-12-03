@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 
-import { captureLogs } from "../../../mocks/captureLogs.js";
+import { captureLogs } from "../../mocks/loggingMocks.js";
 import { createSupabaseAuthClient } from "../../../src/infrastructure/auth/supabaseAuthClient.js";
 
 describe("supabaseAuthClient", () => {

@@ -1,16 +1,7 @@
 import { jest } from "@jest/globals";
-import type { PrismaClient } from "@prisma/client";
-import { createAuthService } from "../../../src/modules/auth/authService.js";
+import { createAuthServiceDependencies, mockProfile as user } from "../../mocks/authMocks.js";
 
-const findMany = jest.fn<() => Promise<unknown>>();
-const findUniqueOrThrow = jest.fn<() => Promise<unknown>>();
-const database = {
-  user: { findUniqueOrThrow },
-  membership: { findMany },
-} as unknown as PrismaClient;
-const user = { id: "user-one", firstName: "Alex", lastName: "Rivera" };
-const fetchMock = jest.fn<typeof fetch>();
-const service = createAuthService(database, "https://supabase.example", "server-key");
+const { findMany, findUniqueOrThrow, fetchMock, service } = createAuthServiceDependencies();
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 
