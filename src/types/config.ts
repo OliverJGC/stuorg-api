@@ -16,13 +16,8 @@ export type ApiMessage = {
   message: string;
 };
 
-export type AuthClient = {
-  createUser(input: { email: string; password: string }): Promise<{ userId: string }>;
-  deleteUser(userId: string): Promise<void>;
-};
-
 export type ApplicationDependencies = {
-  organizationService: OrganizationService;
   authService: AuthService;
   membershipService: MembershipService;
+  organizationService: OrganizationService;
 };

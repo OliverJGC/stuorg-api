@@ -43,3 +43,8 @@
    - **Avoid magic numbers and unclear abbreviations:** Use named constants and full words, for example `SECONDS_IN_A_DAY` instead of `86400`, and `organizationName` instead of `orgNm`.
 
    Allow framework-required names and familiar abbreviations such as API and ID.
+
+15. Follow these rules for test mocks.
+   - Keep mock data and functions in the test file that uses them. When a second test file needs the same mock, move it to `tests/mocks/` and import it in both.
+   - Group shared mocks by entity in files such as `authMocks.ts`, `membershipMocks.ts`, and `organizationMocks.ts`.
+   - Keep Jest mock registration calls, such as `jest.mock(...)`, and test-specific setup for navigation, API configuration, and fetch in the test files that use them.

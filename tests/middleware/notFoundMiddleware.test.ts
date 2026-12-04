@@ -2,13 +2,12 @@ import { createAuthenticatedServiceMock, mockAccessCookie } from "../mocks/authM
 import { jest } from "@jest/globals";
 import request from "supertest";
 
-import { createOrganizationServiceMock } from "../mocks/organizationMocks.js";
 import { createAppConfig } from "../mocks/configMocks.js";
 import { API_MESSAGE } from "../../src/utils/constants.js";
 
 jest.unstable_mockModule("../../src/infrastructure/createDependencies.js", () => ({
   authService: createAuthenticatedServiceMock(),
-  organizationService: createOrganizationServiceMock(),
+  organizationService: {},
 }));
 
 const { createApp } = await import("../../src/app.js");

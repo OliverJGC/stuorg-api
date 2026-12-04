@@ -1,17 +1,11 @@
 import type { PrismaClient } from "@prisma/client";
 
 import { getLogger } from "../../infrastructure/logging/logger.js";
-import type { AuthClient } from "../../types/config.js";
 import { handleAndLogPrismaError } from "../../utils/handleAndLogPrismaError.js";
-import type {
-  OrgNameValidationResult,
-  CreateOrganizationInput,
-  OrganizationCreationResult,
-} from "./types.js";
-import { HttpError } from "../../types/httpError.js";
+import type { OrganizationNameValidation } from "./types.js";
 
-export function createOrganizationService(database: PrismaClient, auth: AuthClient) {
-  async function validateOrganizationName(name: string): Promise<OrgNameValidationResult> {
+export function createOrganizationService(database: PrismaClient) {
+  async function validateOrganizationName(name: string): Promise<OrganizationNameValidation> {
     try {
       const organization = await database.organization.findFirst({
         where: { name: { equals: name.trim(), mode: "insensitive" } },
@@ -28,87 +22,7 @@ export function createOrganizationService(database: PrismaClient, auth: AuthClie
     }
   }
 
-  async function createOrganization(
-    input: CreateOrganizationInput,
-  ): Promise<OrganizationCreationResult> {
-    const name = input.name;
-    const { firstName, lastName, email, password, role } = input.admin;
-    const existingOrganization = await validateOrganizationName(name);
-
-    if (!existingOrganization.available) {
-      getLogger().warn(
-        { operation: "createOrganization", status: 409 },
-        "[organizationService] Organization name already exists",
-      );
-      throw new HttpError("Organization name already exists.", 409);
-    }
-
-    const authUser = await auth.createUser({ email, password });
-
-    try {
-      const organization = await database.$transaction(async (transaction) => {
-        await transaction.user.create({
-          data: {
-            id: authUser.userId,
-            firstName,
-            lastName,
-            email,
-          },
-        });
-
-        const createdOrganization = await transaction.organization.create({ data: { name } });
-        await transaction.membership.create({
-          data: {
-            userId: authUser.userId,
-            organizationId: createdOrganization.id,
-            role,
-            isAdmin: true,
-          },
-        });
-
-        return createdOrganization;
-      });
-
-      getLogger().info(
-        { operation: "createOrganization" },
-        "[organizationService] Created organization, user, and admin membership",
-      );
-
-      return {
-        organization: { id: organization.id, name: organization.name },
-        admin: {
-          id: authUser.userId,
-          firstName,
-          lastName,
-          email,
-          role,
-        },
-      };
-    } catch (error) {
-      const httpError = handleAndLogPrismaError(error);
-      getLogger().info(
-        { operation: "createOrganization" },
-        "[organizationService] Cleaning up Supabase user after failed transaction",
-      );
-
-      try {
-        await auth.deleteUser(authUser.userId);
-        getLogger().info(
-          { operation: "createOrganization" },
-          "[organizationService] Deleted Supabase user after failed transaction",
-        );
-      } catch {
-        getLogger().error(
-          { operation: "createOrganization" },
-          "[organizationService] Supabase user cleanup failed",
-        );
-      }
-
-      throw httpError;
-    }
-  }
-
-  return { createOrganization, validateOrganizationName };
+  return { validateOrganizationName };
 }
 
 export type OrganizationService = ReturnType<typeof createOrganizationService>;

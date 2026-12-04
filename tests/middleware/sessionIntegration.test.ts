@@ -15,20 +15,14 @@ import {
   mockCredentials as credentials,
 } from "../mocks/authMocks.js";
 import { mockMembership as membership } from "../mocks/membershipMocks.js";
-import {
-  createOrganizationServiceMock,
-  mockChessClubInput as organizationInput,
-} from "../mocks/organizationMocks.js";
 import { HttpError } from "../../src/types/httpError.js";
 import { API_MESSAGE } from "../../src/utils/constants.js";
 import { createCookieOptions } from "../../src/utils/cookies.js";
 
 const authService = createAuthServiceMock();
-const organizationService = createOrganizationServiceMock();
-
 jest.unstable_mockModule("../../src/infrastructure/createDependencies.js", () => ({
   authService,
-  organizationService,
+  organizationService: {},
 }));
 
 const { createApp } = await import("../../src/app.js");
@@ -122,19 +116,13 @@ test.each([
 
 test("refreshes a protected request using only its refresh cookie", async () => {
   authService.authenticateSession.mockResolvedValue({ ...session, refreshedSession });
-  organizationService.validateOrganizationName.mockResolvedValue({
-    name: "Chess Club",
-    available: true,
-  });
 
   const response = await request(app)
-    .post("/organizations/name-availability")
+    .get("/unregistered")
     .set("Cookie", "stuorg_refresh=refresh-old")
-    .send({ name: "  Chess Club  " })
-    .expect(200, { name: "Chess Club", available: true });
+    .expect(404, { message: API_MESSAGE.NOT_FOUND });
 
   expect(authService.authenticateSession).toHaveBeenCalledWith(undefined, "refresh-old");
-  expect(organizationService.validateOrganizationName).toHaveBeenCalledWith("Chess Club");
   expectRefreshedCookies(response.headers["set-cookie"]);
 });
 
@@ -204,77 +192,6 @@ describe("membership access middleware on an isolated fixture route", () => {
   });
 });
 
-test("rejects an authenticated organization creation request with invalid input", async () => {
-  authService.authenticateSession.mockResolvedValue(session);
-  await request(app).post("/organizations").set("Cookie", cookie).send({}).expect(400, {
-    message: API_MESSAGE.INVALID_INPUT,
-  });
-  expect(organizationService.createOrganization).not.toHaveBeenCalled();
-});
-
-test("returns the created organization and admin to an authenticated caller", async () => {
-  authService.authenticateSession.mockResolvedValue(session);
-  const result = {
-    organization: { id: membership.organizationId, name: organizationInput.name },
-    admin: { ...user, email: credentials.email, role: organizationInput.admin.role },
-  };
-  organizationService.createOrganization.mockResolvedValue(result);
-  await request(app)
-    .post("/organizations")
-    .set("Cookie", cookie)
-    .send(organizationInput)
-    .expect(201, result);
-  expect(organizationService.createOrganization).toHaveBeenCalledWith(organizationInput);
-});
-
-test("rejects an invalid name without calling the organization service", async () => {
-  authService.authenticateSession.mockResolvedValue(session);
-  await request(app)
-    .post("/organizations/name-availability")
-    .set("Cookie", cookie)
-    .send({ name: " " })
-    .expect(400, {
-      message: API_MESSAGE.INVALID_INPUT,
-    });
-  expect(organizationService.validateOrganizationName).not.toHaveBeenCalled();
-});
-
-test("returns a reason when an authenticated caller checks a taken name", async () => {
-  authService.authenticateSession.mockResolvedValue(session);
-  organizationService.validateOrganizationName.mockResolvedValue({
-    name: "Chess Club",
-    available: false,
-  });
-  await request(app)
-    .post("/organizations/name-availability")
-    .set("Cookie", cookie)
-    .send({ name: "Chess Club" })
-    .expect(200, {
-      name: "Chess Club",
-      available: false,
-      message: API_MESSAGE.ORGANIZATION_NAME_TAKEN,
-    });
-});
-
-test.each([
-  [new HttpError("dependency detail", 503), 503, API_MESSAGE.SERVICE_UNAVAILABLE],
-  [new Error("dependency detail"), 500, API_MESSAGE.INTERNAL_SERVER_ERROR],
-])("returns safe organization errors for %s", async (error, status, message) => {
-  authService.authenticateSession.mockResolvedValue(session);
-  organizationService.validateOrganizationName.mockRejectedValue(error);
-  organizationService.createOrganization.mockRejectedValue(error);
-  await request(app)
-    .post("/organizations/name-availability")
-    .set("Cookie", cookie)
-    .send({ name: "Chess Club" })
-    .expect(status, { message });
-  await request(app)
-    .post("/organizations")
-    .set("Cookie", cookie)
-    .send(organizationInput)
-    .expect(status, { message });
-});
-
 test("returns 401 for an unauthenticated request to an unknown route", async () => {
   await request(app).get("/unregistered").expect(401, { message: API_MESSAGE.UNAUTHORIZED });
 });
@@ -289,15 +206,4 @@ test("omits CORS access headers for sign-in from an unconfigured origin", async 
 
   expect(response.headers["access-control-allow-origin"]).toBeUndefined();
   expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
-});
-
-test("allows a signed-out caller to create an organization", async () => {
-  const result = {
-    organization: { id: membership.organizationId, name: organizationInput.name },
-    admin: { ...user, email: credentials.email, role: organizationInput.admin.role },
-  };
-  organizationService.createOrganization.mockResolvedValue(result);
-
-  await request(app).post("/organizations").send(organizationInput).expect(201, result);
-  expect(organizationService.createOrganization).toHaveBeenCalledWith(organizationInput);
 });

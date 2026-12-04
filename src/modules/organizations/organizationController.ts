@@ -4,12 +4,11 @@ import { API_MESSAGE } from "../../utils/constants.js";
 import { HttpError } from "../../types/httpError.js";
 import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
-import { createOrganizationSchema, validateNameSchema } from "./organizationSchema.js";
+import { validateNameSchema } from "./organizationSchema.js";
 import type { OrganizationService } from "./organizationService.js";
 
 type OrganizationController = {
   validateOrganizationNameController: RequestHandler;
-  createOrganizationController: RequestHandler;
 };
 
 export function createOrganizationController(
@@ -60,41 +59,5 @@ export function createOrganizationController(
     }
   }
 
-  async function createOrganizationController(request: Request, response: Response) {
-    const input = createOrganizationSchema.safeParse(request.body);
-
-    if (!input.success) {
-      getLogger().warn(
-        { operation: "createOrganizationController", status: 400 },
-        "[organizationController] Request validation failed",
-      );
-      response.status(400).json({ message: API_MESSAGE.INVALID_INPUT });
-      return;
-    }
-
-    try {
-      const result = await organizationService.createOrganization(input.data);
-      getLogger().info(
-        { operation: "createOrganizationController", status: 201 },
-        "[organizationController] Returning organization creation response",
-      );
-      response.status(201).json(result);
-    } catch (error) {
-      const status = error instanceof HttpError ? error.statusCode : 500;
-
-      getLogger().error(
-        { operation: "createOrganizationController", status },
-        "[organizationController] Organization creation failed",
-      );
-
-      response.status(status).json({
-        message: getHttpErrorMessage(status),
-      });
-    }
-  }
-
-  return {
-    validateOrganizationNameController,
-    createOrganizationController,
-  };
+  return { validateOrganizationNameController };
 }

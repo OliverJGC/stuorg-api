@@ -2,11 +2,10 @@ import { PrismaClient } from "@prisma/client";
 
 import { getRuntimeConfig } from "../config/runtimeConfig.js";
 import { createAuthService } from "../modules/auth/authService.js";
-import { createOrganizationService } from "../modules/organizations/organizationService.js";
 import type { ApplicationDependencies, RuntimeConfig } from "../types/config.js";
-import { createSupabaseAuthClient } from "./auth/supabaseAuthClient.js";
 import { getLogger } from "./logging/logger.js";
 import { createMembershipService } from "../modules/memberships/membershipService.js";
+import { createOrganizationService } from "../modules/organizations/organizationService.js";
 
 const DATABASE_POOL_DEFAULTS = {
   connect_timeout: "3",
@@ -29,17 +28,16 @@ function addDatabasePoolDefaults(databaseUrl: string): string {
 
 export function createDependencies(config: RuntimeConfig): ApplicationDependencies {
   const datasourceUrl = addDatabasePoolDefaults(config.databaseUrl);
-  const auth = createSupabaseAuthClient(config.supabaseUrl, config.supabaseServiceRoleKey);
   const database = new PrismaClient({ datasourceUrl });
 
   getLogger().debug("Initialized application services");
 
   return {
     authService: createAuthService(database, config.supabaseUrl, config.supabaseServiceRoleKey),
-    organizationService: createOrganizationService(database, auth),
     membershipService: createMembershipService(database),
+    organizationService: createOrganizationService(database),
   };
 }
 
-export const { authService, organizationService, membershipService } =
+export const { authService, membershipService, organizationService } =
   createDependencies(getRuntimeConfig());

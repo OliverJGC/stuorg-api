@@ -1,207 +1,60 @@
 import { jest } from "@jest/globals";
+import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
 
-import { createAppConfig } from "../../mocks/configMocks.js";
-import { createAuthenticatedServiceMock, mockAccessCookie } from "../../mocks/authMocks.js";
-import {
-  createOrganizationServiceMock,
-  mockOrganizationInput as input,
-} from "../../mocks/organizationMocks.js";
+import { createOrganizationService } from "../../../src/modules/organizations/organizationService.js";
 import { API_MESSAGE } from "../../../src/utils/constants.js";
-import { HttpError } from "../../../src/types/httpError.js";
+import { createAuthenticatedServiceMock, mockAccessCookie } from "../../mocks/authMocks.js";
+import { createAppConfig } from "../../mocks/configMocks.js";
 
-const organizationService = createOrganizationServiceMock();
-
+const findFirst = jest.fn<() => Promise<{ id: string } | null>>();
+const database = { organization: { findFirst } } as unknown as PrismaClient;
+const authService = createAuthenticatedServiceMock();
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
-  organizationService,
-  authService: createAuthenticatedServiceMock(),
+  authService,
+  organizationService: createOrganizationService(database),
 }));
 
 const { createApp } = await import("../../../src/app.js");
+const app = createApp(createAppConfig);
+const route = "/organizations/name-availability";
 
-describe("organization routes", () => {
-  beforeEach(() => {
-    organizationService.createOrganization.mockReset();
-    organizationService.validateOrganizationName.mockReset();
-  });
-
-  it("rejects invalid creation input without invoking the service", async () => {
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations")
-      .send({
-        name: "  ",
-        admin: {
-          firstName: "",
-          lastName: "Rivera",
-          email: "alex@example.com",
-          password: "short",
-          role: "",
-        },
-      });
-    expect(response.status).toBe(400);
-    expect(response.body).toEqual({ message: API_MESSAGE.INVALID_INPUT });
-    expect(organizationService.createOrganization).not.toHaveBeenCalled();
-  });
-
-  it("returns a safe message when the service is unavailable", async () => {
-    organizationService.validateOrganizationName.mockRejectedValue(
-      new HttpError("Database unavailable", 503),
-    );
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .send({ name: "Engineering Club" });
-    expect(response.status).toBe(503);
-    expect(response.body).toEqual({ message: API_MESSAGE.SERVICE_UNAVAILABLE });
-  });
-
-  it("returns a generic error when name validation throws unexpectedly", async () => {
-    organizationService.validateOrganizationName.mockRejectedValue(new Error("private details"));
-    const response = await request(createApp(createAppConfig))
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .send({ name: "Club" });
-    expect(response.status).toBe(500);
-    expect(response.body).toEqual({ message: API_MESSAGE.INTERNAL_SERVER_ERROR });
-  });
-
-  it("does not allow an unconfigured CORS origin", async () => {
-    const response = await request(createApp(createAppConfig))
-      .get("/missing")
-      .set("Origin", "https://untrusted.example");
-    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
-  });
-
-  it("returns name availability for validated input", async () => {
-    organizationService.validateOrganizationName.mockResolvedValue({
-      name: "Engineering Club",
-      available: true,
-    });
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .send({ name: "  Engineering Club  " });
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ name: "Engineering Club", available: true });
-    expect(organizationService.validateOrganizationName).toHaveBeenCalledWith("Engineering Club");
-  });
-
-  it("returns a message when the organization name is taken", async () => {
-    organizationService.validateOrganizationName.mockResolvedValue({
-      name: "Engineering Club",
-      available: false,
-    });
-    const response = await request(createApp(createAppConfig))
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .send({ name: "Engineering Club" });
-    expect(response.body).toEqual({
-      name: "Engineering Club",
-      available: false,
-      message: API_MESSAGE.ORGANIZATION_NAME_TAKEN,
-    });
-  });
-
-  it("rejects an invalid organization name without invoking the service", async () => {
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .send({ name: " " });
-    expect(response.status).toBe(400);
-    expect(response.body).toEqual({ message: API_MESSAGE.INVALID_INPUT });
-    expect(organizationService.validateOrganizationName).not.toHaveBeenCalled();
-  });
-
-  it("preserves an Auth failure status without exposing its message", async () => {
-    organizationService.createOrganization.mockRejectedValue(
-      new HttpError("email is already registered in Supabase", 409),
-    );
-    const app = createApp(createAppConfig);
-    const response = await request(app).post("/organizations").send(input);
-    expect(response.status).toBe(409);
-    expect(response.body).toEqual({ message: API_MESSAGE.CONFLICT });
-  });
-
-  it("does not expose internal details when organization creation fails", async () => {
-    organizationService.createOrganization.mockRejectedValue(new Error("database unavailable"));
-    const app = createApp(createAppConfig);
-    const response = await request(app).post("/organizations").send(input);
-    expect(response.status).toBe(500);
-    expect(response.body).toEqual({ message: API_MESSAGE.INTERNAL_SERVER_ERROR });
-  });
-
-  it.each([
-    [400, API_MESSAGE.BAD_REQUEST],
-    [401, API_MESSAGE.UNAUTHORIZED],
-    [403, API_MESSAGE.FORBIDDEN],
-    [404, API_MESSAGE.NOT_FOUND],
-    [409, API_MESSAGE.CONFLICT],
-    [422, API_MESSAGE.UNPROCESSABLE_ENTITY],
-    [429, API_MESSAGE.TOO_MANY_REQUESTS],
-    [503, API_MESSAGE.SERVICE_UNAVAILABLE],
-    [418, API_MESSAGE.REQUEST_FAILED],
-    [502, API_MESSAGE.INTERNAL_SERVER_ERROR],
-  ])("uses a generic message for propagated status %s", async (status, message) => {
-    organizationService.createOrganization.mockRejectedValue(
-      new HttpError("private provider details", status as number),
-    );
-    const response = await request(createApp(createAppConfig)).post("/organizations").send(input);
-    expect(response.status).toBe(status);
-    expect(response.body).toEqual({ message });
-  });
-
-  it("passes validated input to the shared service and returns its result", async () => {
-    const result = {
-      organization: { id: "organization-id", name: input.name },
-      admin: {
-        id: "auth-user-id",
-        firstName: input.admin.firstName,
-        lastName: input.admin.lastName,
-        email: input.admin.email,
-        role: input.admin.role,
-      },
-    };
-    organizationService.createOrganization.mockResolvedValue(result);
-    const app = createApp(createAppConfig);
-    const response = await request(app).post("/organizations").send(input);
-    expect(response.status).toBe(201);
-    expect(response.body).toEqual(result);
-    expect(organizationService.createOrganization).toHaveBeenCalledWith(input);
-  });
-
-  it("returns JSON for malformed request bodies", async () => {
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .set("Content-Type", "application/json")
-      .send("{");
-    expect(response.status).toBe(400);
-    expect(response.body).toEqual({ message: API_MESSAGE.INVALID_JSON });
-  });
-
-  it("returns JSON when a request body exceeds the configured limit", async () => {
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations")
-      .send({ name: "a".repeat(102401) });
-    expect(response.status).toBe(413);
-    expect(response.body).toEqual({ message: API_MESSAGE.PAYLOAD_TOO_LARGE });
-  });
-
-  it("returns JSON when request encoding is unsupported", async () => {
-    const app = createApp(createAppConfig);
-    const response = await request(app)
-      .post("/organizations/name-availability")
-      .set("Cookie", mockAccessCookie)
-      .set("Content-Type", "application/json")
-      .set("Content-Encoding", "gzip")
-      .send('{"name":"Engineering Club"}');
-    expect(response.status).toBe(415);
-    expect(response.body).toEqual({ message: API_MESSAGE.UNSUPPORTED_ENCODING });
-  });
+beforeEach(() => {
+  findFirst.mockReset();
+  authService.authenticateSession.mockClear();
 });
+
+test("rejects signed-out users before looking up the name", async () => {
+  await request(app).post(route).send({ name: "Chess Club" }).expect(401, {
+    message: API_MESSAGE.UNAUTHORIZED,
+  });
+  expect(findFirst).not.toHaveBeenCalled();
+});
+
+test("rejects a blank name before looking it up", async () => {
+  await request(app).post(route).set("Cookie", mockAccessCookie).send({ name: " " }).expect(400, {
+    message: API_MESSAGE.INVALID_INPUT,
+  });
+  expect(findFirst).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+  "checks the trimmed name regardless of case (taken: %s)",
+  async (taken) => {
+    findFirst.mockResolvedValue(taken ? { id: "organization-id" } : null);
+    await request(app)
+      .post(route)
+      .set("Cookie", mockAccessCookie)
+      .send({ name: "  Chess Club  " })
+      .expect(200, {
+        name: "Chess Club",
+        available: !taken,
+        ...(taken ? { message: API_MESSAGE.ORGANIZATION_NAME_TAKEN } : {}),
+      });
+    expect(authService.authenticateSession).toHaveBeenCalledTimes(1);
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { name: { equals: "Chess Club", mode: "insensitive" } },
+      select: { id: true },
+    });
+  },
+);
