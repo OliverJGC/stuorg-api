@@ -16,7 +16,7 @@ export function createOrganizationService(database: PrismaClient) {
         { operation: "validateOrganizationName" },
         "[organizationService] Checked organization name availability",
       );
-      return { name, available: organization === null };
+      return { name, isAvailable: !organization };
     } catch (error) {
       throw handleAndLogPrismaError(error);
     }

@@ -33,17 +33,10 @@ export function createOrganizationController(
         "[organizationController] Returning organization name availability response",
       );
 
-      if (!result.available) {
-        return response.status(200).json({
-          name: result.name,
-          available: false,
-          message: API_MESSAGE.ORGANIZATION_NAME_TAKEN,
-        });
-      }
-
       return response.status(200).json({
         name: result.name,
-        available: true,
+        isAvailable: result.isAvailable,
+        message: !result.isAvailable ? API_MESSAGE.ORGANIZATION_NAME_TAKEN : undefined,
       });
     } catch (error) {
       const status = error instanceof HttpError ? error.statusCode : 500;

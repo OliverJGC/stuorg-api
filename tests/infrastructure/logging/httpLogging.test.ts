@@ -17,6 +17,8 @@ import { createHttpLoggingMiddleware } from "../../../src/middleware/httpLogging
 const authService = createAuthenticatedServiceMock();
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
   authService,
+  membershipService: {},
+  userService: {},
   organizationService: {},
 }));
 const { createApp } = await import("../../../src/app.js");

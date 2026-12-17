@@ -12,6 +12,8 @@ const database = { organization: { findFirst } } as unknown as PrismaClient;
 const authService = createAuthenticatedServiceMock();
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
   authService,
+  membershipService: {},
+  userService: {},
   organizationService: createOrganizationService(database),
 }));
 
@@ -48,7 +50,7 @@ test.each([false, true])(
       .send({ name: "  Chess Club  " })
       .expect(200, {
         name: "Chess Club",
-        available: !taken,
+        isAvailable: !taken,
         ...(taken ? { message: API_MESSAGE.ORGANIZATION_NAME_TAKEN } : {}),
       });
     expect(authService.authenticateSession).toHaveBeenCalledTimes(1);

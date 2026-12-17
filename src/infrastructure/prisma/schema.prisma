@@ -11,7 +11,8 @@ model User {
   id        String       @id @db.Uuid
   firstName String
   lastName  String
-  email     String?
+  // Case-insensitive uniqueness is enforced by the users_email_lower_key SQL index.
+  email     String
   createdAt DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @db.Timestamptz(6)
   memberships Membership[]

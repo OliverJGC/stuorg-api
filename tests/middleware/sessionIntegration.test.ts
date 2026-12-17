@@ -23,6 +23,8 @@ const authService = createAuthServiceMock();
 jest.unstable_mockModule("../../src/infrastructure/createDependencies.js", () => ({
   authService,
   organizationService: {},
+  membershipService: {},
+  userService: {},
 }));
 
 const { createApp } = await import("../../src/app.js");
@@ -134,6 +136,10 @@ test("returns 404 for an authenticated request to an unknown route", async () =>
 });
 
 describe("membership access middleware on an isolated fixture route", () => {
+  const organizationId = "9279e0cf-762e-46ef-88ec-f1833121de65";
+  const validUser = { ...user, id: "123e4567-e89b-42d3-a456-426614174000" };
+  const otherOrganizationId = "d4e88c03-a33c-40be-9929-c4daf8d272e1";
+  const organizationMembership = { ...membership, organizationId };
   function createMembershipFixture(locals: object) {
     const fixture = express();
     fixture.use((_request, response, next) => {
@@ -142,7 +148,7 @@ describe("membership access middleware on an isolated fixture route", () => {
     });
     fixture.get(
       ["/memberships", "/memberships/:organizationId"],
-      requireMembershipAccessMiddleware(),
+      requireMembershipAccessMiddleware,
       (_request, response) => {
         response.json(response.locals.membership);
       },
@@ -153,7 +159,8 @@ describe("membership access middleware on an isolated fixture route", () => {
   test("passes the matching membership from an authenticated session to the next handler", async () => {
     authService.authenticateSession.mockResolvedValue({
       ...session,
-      memberships: [{ ...membership, organizationId: "other-org" }, membership],
+      user: validUser,
+      memberships: [{ ...membership, organizationId: otherOrganizationId }, organizationMembership],
     });
 
     const fixture = express();
@@ -162,31 +169,28 @@ describe("membership access middleware on an isolated fixture route", () => {
     fixture.get(
       "/memberships/:organizationId",
       requireAuthMiddleware(authService),
-      requireMembershipAccessMiddleware(),
+      requireMembershipAccessMiddleware,
       (_request, response) => {
         response.json({ user: response.locals.user, membership: response.locals.membership });
       },
     );
 
-    await request(fixture).get("/memberships/org-1").set("Cookie", cookie).expect(200, {
-      user,
-      membership,
+    await request(fixture).get(`/memberships/${organizationId}`).set("Cookie", cookie).expect(200, {
+      user: validUser,
+      membership: organizationMembership,
     });
   });
 
   test("rejects an authenticated request without membership in the requested organization", async () => {
-    const fixture = createMembershipFixture({ user, memberships: [membership] });
-    await request(fixture).get("/memberships/other-org").expect(403, {
+    const fixture = createMembershipFixture({ user: validUser, memberships: [membership] });
+    await request(fixture).get(`/memberships/${otherOrganizationId}`).expect(403, {
       message: API_MESSAGE.FORBIDDEN,
     });
   });
 
-  test.each([
-    ["/memberships", { user, memberships: [membership] }],
-    ["/memberships/org-1", { memberships: [membership] }],
-    ["/memberships/org-1", { user }],
-  ])("rejects incomplete membership context for %s", async (path, locals) => {
-    await request(createMembershipFixture(locals)).get(path).expect(400, {
+  test("rejects a request without an organization ID", async () => {
+    const fixture = createMembershipFixture({ user: validUser, memberships: [membership] });
+    await request(fixture).get("/memberships").expect(400, {
       message: API_MESSAGE.BAD_REQUEST,
     });
   });

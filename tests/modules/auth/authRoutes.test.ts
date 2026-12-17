@@ -12,6 +12,8 @@ import { mockProfileMembership } from "../../mocks/membershipMocks.js";
 const service = createAuthServiceMock();
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
   authService: service,
+  membershipService: {},
+  userService: {},
   organizationService: {},
 }));
 const { createApp } = await import("../../../src/app.js");

@@ -7,6 +7,8 @@ import { API_MESSAGE } from "../../src/utils/constants.js";
 
 jest.unstable_mockModule("../../src/infrastructure/createDependencies.js", () => ({
   authService: createAuthenticatedServiceMock(),
+  membershipService: {},
+  userService: {},
   organizationService: {},
 }));
 

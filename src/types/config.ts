@@ -1,4 +1,5 @@
 import type { AuthService } from "../modules/auth/authService.js";
+import type { UserService } from "../modules/users/userService.js";
 import type { MembershipService } from "../modules/memberships/membershipService.js";
 import type { OrganizationService } from "../modules/organizations/organizationService.js";
 
@@ -18,6 +19,7 @@ export type ApiMessage = {
 
 export type ApplicationDependencies = {
   authService: AuthService;
+  userService: UserService;
   membershipService: MembershipService;
   organizationService: OrganizationService;
 };

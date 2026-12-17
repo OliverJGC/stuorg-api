@@ -1,9 +1,11 @@
 import { PrismaClient } from "@prisma/client";
+import { getLogger } from "./logging/logger.js";
 
 import { getRuntimeConfig } from "../config/runtimeConfig.js";
-import { createAuthService } from "../modules/auth/authService.js";
 import type { ApplicationDependencies, RuntimeConfig } from "../types/config.js";
-import { getLogger } from "./logging/logger.js";
+
+import { createAuthService } from "../modules/auth/authService.js";
+import { createUserService } from "../modules/users/userService.js";
 import { createMembershipService } from "../modules/memberships/membershipService.js";
 import { createOrganizationService } from "../modules/organizations/organizationService.js";
 
@@ -34,10 +36,11 @@ export function createDependencies(config: RuntimeConfig): ApplicationDependenci
 
   return {
     authService: createAuthService(database, config.supabaseUrl, config.supabaseServiceRoleKey),
+    userService: createUserService(database, config.supabaseUrl, config.supabaseServiceRoleKey),
     membershipService: createMembershipService(database),
     organizationService: createOrganizationService(database),
   };
 }
 
-export const { authService, membershipService, organizationService } =
+export const { authService, userService, membershipService, organizationService } =
   createDependencies(getRuntimeConfig());
