@@ -40,18 +40,20 @@ test("rejects a blank name before looking it up", async () => {
   expect(findFirst).not.toHaveBeenCalled();
 });
 
-test.each([false, true])(
-  "checks the trimmed name regardless of case (taken: %s)",
-  async (taken) => {
-    findFirst.mockResolvedValue(taken ? { id: "organization-id" } : null);
+test.each([
+  { organization: null, isAvailable: true },
+  { organization: { id: "organization-id" }, isAvailable: false },
+])(
+  "checks the trimmed name regardless of case (available: $isAvailable)",
+  async ({ organization, isAvailable }) => {
+    findFirst.mockResolvedValue(organization);
     await request(app)
       .post(route)
       .set("Cookie", mockAccessCookie)
       .send({ name: "  Chess Club  " })
       .expect(200, {
         name: "Chess Club",
-        isAvailable: !taken,
-        ...(taken ? { message: API_MESSAGE.ORGANIZATION_NAME_TAKEN } : {}),
+        isAvailable,
       });
     expect(authService.authenticateSession).toHaveBeenCalledTimes(1);
     expect(findFirst).toHaveBeenCalledWith({

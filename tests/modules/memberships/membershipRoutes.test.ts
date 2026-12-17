@@ -15,12 +15,12 @@ import { createAppConfig } from "../../mocks/configMocks.js";
 const authService = createAuthenticatedServiceMock();
 const authenticatedUser = { ...mockUser, id: "123e4567-e89b-42d3-a456-426614174000" };
 const createUser = jest.fn<UserService["createUser"]>();
-const checkEmailExists = jest.fn<UserService["checkEmailExists"]>();
+const findUserByEmail = jest.fn<UserService["findUserByEmail"]>();
 const onboardUserToOrganization = jest.fn<MembershipService["onboardUserToOrganization"]>();
 
 jest.unstable_mockModule("../../../src/infrastructure/createDependencies.js", () => ({
   authService,
-  userService: { createUser, checkEmailExists },
+  userService: { createUser, findUserByEmail },
   membershipService: { onboardUserToOrganization },
   organizationService: {},
 }));
@@ -69,8 +69,8 @@ beforeEach(() => {
     refreshedSession: undefined,
   });
   createUser.mockReset();
-  checkEmailExists.mockReset();
-  checkEmailExists.mockResolvedValue(false);
+  findUserByEmail.mockReset();
+  findUserByEmail.mockResolvedValue(null);
   onboardUserToOrganization.mockReset();
   createUser.mockResolvedValue(user);
   onboardUserToOrganization.mockResolvedValue(membership);
@@ -78,6 +78,7 @@ beforeEach(() => {
 
 test("requires authentication before calling either service", async () => {
   await request(app).post(route).send(input).expect(401, { message: API_MESSAGE.UNAUTHORIZED });
+  expect(findUserByEmail).not.toHaveBeenCalled();
   expect(createUser).not.toHaveBeenCalled();
   expect(onboardUserToOrganization).not.toHaveBeenCalled();
 });
@@ -90,6 +91,7 @@ test.each([{ email: "alex@example.com" }, { isAdmin: "false" }, { password: "sho
       .set("Cookie", mockAccessCookie)
       .send({ ...input, ...invalid })
       .expect(400, { message: API_MESSAGE.INVALID_INPUT });
+    expect(findUserByEmail).not.toHaveBeenCalled();
     expect(createUser).not.toHaveBeenCalled();
     expect(onboardUserToOrganization).not.toHaveBeenCalled();
   },
@@ -125,8 +127,10 @@ test("preserves the user service's unavailable status and skips membership creat
   expect(onboardUserToOrganization).not.toHaveBeenCalled();
 });
 
-test("preserves a membership conflict status", async () => {
-  onboardUserToOrganization.mockRejectedValue(new HttpError("Membership already exists", 409));
+test("keeps other membership conflict details private", async () => {
+  onboardUserToOrganization.mockRejectedValue(
+    new HttpError("Foreign key constraint violation", 409),
+  );
   await request(app)
     .post(route)
     .set("Cookie", mockAccessCookie)
@@ -134,20 +138,48 @@ test("preserves a membership conflict status", async () => {
     .expect(409, { message: API_MESSAGE.CONFLICT });
 });
 
-test("returns a clear message for an existing email", async () => {
-  checkEmailExists.mockResolvedValue(true);
+test("adds an existing user with the requested role and access", async () => {
+  const existingUserId = "e8afdd3a-80f6-4029-ade7-b1b9ee3261ab";
+  const existingMembership = {
+    ...membership,
+    userId: existingUserId,
+    role: "Treasurer",
+    isAdmin: true,
+  };
+  findUserByEmail.mockResolvedValue({ id: existingUserId });
+  onboardUserToOrganization.mockResolvedValue(existingMembership);
+
+  await request(app)
+    .post(route)
+    .set("Cookie", mockAccessCookie)
+    .send({ ...input, email: " ALEX@UTEP.EDU ", role: "Treasurer", isAdmin: true })
+    .expect(201, existingMembership);
+  expect(findUserByEmail).toHaveBeenCalledWith("ALEX@UTEP.EDU");
+  expect(onboardUserToOrganization).toHaveBeenCalledWith({
+    userId: existingUserId,
+    organizationId,
+    role: "Treasurer",
+    isAdmin: true,
+  });
+  expect(createUser).not.toHaveBeenCalled();
+});
+
+test("returns a clear message when the existing user already belongs to the organization", async () => {
+  findUserByEmail.mockResolvedValue({ id: user.id });
+  onboardUserToOrganization.mockRejectedValue(
+    new HttpError(API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS, 409),
+  );
+
   await request(app)
     .post(route)
     .set("Cookie", mockAccessCookie)
     .send(input)
-    .expect(409, { message: API_MESSAGE.EMAIL_ALREADY_EXISTS });
-  expect(onboardUserToOrganization).not.toHaveBeenCalled();
+    .expect(409, { message: API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS });
   expect(createUser).not.toHaveBeenCalled();
-  expect(checkEmailExists).toHaveBeenCalledWith(input.email);
 });
 
 test("reports email lookup errors without creating a user", async () => {
-  checkEmailExists.mockRejectedValue(new HttpError("Database unavailable", 503));
+  findUserByEmail.mockRejectedValue(new HttpError("Database unavailable", 503));
   await request(app)
     .post(route)
     .set("Cookie", mockAccessCookie)

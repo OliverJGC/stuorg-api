@@ -1,7 +1,8 @@
 import { jest } from "@jest/globals";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 
 import { createMembershipService } from "../../../src/modules/memberships/membershipService.js";
+import { API_MESSAGE } from "../../../src/utils/constants.js";
 
 const input = {
   userId: "123e4567-e89b-42d3-a456-426614174000",
@@ -35,8 +36,26 @@ test("creates a membership when one does not already exist", async () => {
 
 test("rejects a duplicate membership", async () => {
   findFirst.mockResolvedValue(membership);
-  await expect(service.onboardUserToOrganization(input)).rejects.toMatchObject({ statusCode: 409 });
+  await expect(service.onboardUserToOrganization(input)).rejects.toMatchObject({
+    statusCode: 409,
+    message: API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS,
+  });
   expect(create).not.toHaveBeenCalled();
+});
+
+test("reports the same conflict if another request creates the membership first", async () => {
+  create.mockRejectedValue(
+    new Prisma.PrismaClientKnownRequestError("Unique constraint violation", {
+      code: "P2002",
+      clientVersion: "test",
+      meta: { target: ["userId", "organizationId"] },
+    }),
+  );
+
+  await expect(service.onboardUserToOrganization(input)).rejects.toMatchObject({
+    statusCode: 409,
+    message: API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS,
+  });
 });
 
 test("rejects invalid input before querying the database", async () => {

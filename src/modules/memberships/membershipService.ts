@@ -1,7 +1,8 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { getLogger } from "../../infrastructure/logging/logger.js";
 import { HttpError } from "../../types/httpError.js";
 import { handleAndLogPrismaError } from "../../utils/handleAndLogPrismaError.js";
+import { API_MESSAGE } from "../../utils/constants.js";
 
 import { membershipCreationSchema } from "./membershipSchema.js";
 import type { Membership, UserToOnboard } from "./types.js";
@@ -34,7 +35,7 @@ export function createMembershipService(database: PrismaClient) {
         { operation: "onboardUserToOrganization", status: 409 },
         "[membershipService] Membership already exists",
       );
-      throw new HttpError("Membership already exists", 409);
+      throw new HttpError(API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS, 409);
     }
 
     let membership: Membership;
@@ -55,6 +56,16 @@ export function createMembershipService(database: PrismaClient) {
         },
       });
     } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const target = error.meta?.target;
+        if (
+          Array.isArray(target) &&
+          target.includes("userId") &&
+          target.includes("organizationId")
+        ) {
+          throw new HttpError(API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS, 409);
+        }
+      }
       throw handleAndLogPrismaError(error);
     }
 

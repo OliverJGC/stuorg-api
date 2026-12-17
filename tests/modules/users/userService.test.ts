@@ -34,9 +34,9 @@ beforeEach(() => {
   findFirst.mockResolvedValue(null);
 });
 
-test("checks whether an email exists case-insensitively", async () => {
+test("finds the existing user ID by email case-insensitively", async () => {
   findFirst.mockResolvedValue({ id });
-  await expect(service.checkEmailExists("ADA@MINERS.UTEP.EDU")).resolves.toBe(true);
+  await expect(service.findUserByEmail("ADA@MINERS.UTEP.EDU")).resolves.toEqual({ id });
   expect(findFirst).toHaveBeenCalledWith({
     where: { email: { equals: "ADA@MINERS.UTEP.EDU", mode: "insensitive" } },
     select: { id: true },
@@ -45,13 +45,13 @@ test("checks whether an email exists case-insensitively", async () => {
   expect(create).not.toHaveBeenCalled();
 });
 
-test("returns false when no email matches", async () => {
-  await expect(service.checkEmailExists(input.email)).resolves.toBe(false);
+test("returns null when no email matches", async () => {
+  await expect(service.findUserByEmail(input.email)).resolves.toBeNull();
 });
 
 test("maps database errors during the email lookup", async () => {
   findFirst.mockRejectedValue(new Error("database unavailable"));
-  await expect(service.checkEmailExists(input.email)).rejects.toMatchObject({ status: 500 });
+  await expect(service.findUserByEmail(input.email)).rejects.toMatchObject({ status: 500 });
   expect(fetchMock).not.toHaveBeenCalled();
 });
 

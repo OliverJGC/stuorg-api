@@ -1,7 +1,7 @@
 import type { Request, RequestHandler, Response } from "express";
 
 import { API_MESSAGE } from "../../utils/constants.js";
-import { HttpError } from "../../types/httpError.js";
+import type { HttpError } from "../../types/httpError.js";
 import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
 import { validateNameSchema } from "./organizationSchema.js";
@@ -33,21 +33,17 @@ export function createOrganizationController(
         "[organizationController] Returning organization name availability response",
       );
 
-      return response.status(200).json({
-        name: result.name,
-        isAvailable: result.isAvailable,
-        message: !result.isAvailable ? API_MESSAGE.ORGANIZATION_NAME_TAKEN : undefined,
-      });
+      response.status(200).json({ name: result.name, isAvailable: result.isAvailable });
     } catch (error) {
-      const status = error instanceof HttpError ? error.statusCode : 500;
+      const { statusCode } = error as HttpError;
 
       getLogger().error(
-        { operation: "validateOrganizationNameController", status },
+        { operation: "validateOrganizationNameController", status: statusCode },
         "[organizationController] Organization name validation failed",
       );
 
-      response.status(status).json({
-        message: getHttpErrorMessage(status),
+      response.status(statusCode).json({
+        message: getHttpErrorMessage(statusCode),
       });
     }
   }

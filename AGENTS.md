@@ -14,6 +14,8 @@
 
 7. Write readable, consistently formatted code. Follow these rules:
    - Always use curly braces for if, else, for, while, and do statements, even when the body contains a single statement.
+   - Use `if` blocks for all conditional logic that would otherwise use a ternary operator.
+   - Prefer an early return when a branch ends the function. Put the remaining path after the block.
    - Never compress control-flow statements, try/catch blocks, or function bodies onto one line.
    - Use 2-space indentation and separate logical sections with blank lines.
    - Prefer balanced formatting: keep short objects and arguments on one line when readable, but expand longer or more complex structures across multiple lines.

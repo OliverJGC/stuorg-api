@@ -6,7 +6,7 @@ import type { UserService } from "../users/userService.js";
 import { validateOnboardUserSchema } from "./membershipSchema.js";
 import { API_MESSAGE } from "../../utils/constants.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
-import { HttpError } from "../../types/httpError.js";
+import type { HttpError } from "../../types/httpError.js";
 import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 
 type MembershipController = {
@@ -33,14 +33,21 @@ export function createMembershipController(
     const organizationId = response.locals.membership.organizationId as string;
 
     try {
-      const isEmailTaken = await userService.checkEmailExists(email);
+      const existingUser = await userService.findUserByEmail(email);
 
-      if (isEmailTaken) {
-        getLogger().warn(
-          { operation: "onboardUserToOrganizationController", status: 409 },
-          "[membershipController] User email already exists",
+      if (existingUser) {
+        const membershipCreated = await membershipService.onboardUserToOrganization({
+          userId: existingUser.id,
+          organizationId,
+          role,
+          isAdmin,
+        });
+
+        getLogger().info(
+          { operation: "onboardUserToOrganizationController", status: 201 },
+          "[membershipController] Returning membership for existing user",
         );
-        response.status(409).json({ message: API_MESSAGE.EMAIL_ALREADY_EXISTS });
+        response.status(201).json(membershipCreated);
         return;
       }
 
@@ -53,16 +60,27 @@ export function createMembershipController(
         isAdmin,
       });
 
+      getLogger().info(
+        { operation: "onboardUserToOrganizationController", status: 201 },
+        "[membershipController] Returning membership for new user",
+      );
       response.status(201).json(membershipCreated);
     } catch (error) {
-      const status = error instanceof HttpError ? error.statusCode : 500;
+      const { statusCode, message } = error as HttpError;
 
       getLogger().error(
-        { operation: "onboardUserToOrganizationController", status },
+        { operation: "onboardUserToOrganizationController", status: statusCode },
         "[membershipController] Error during user onboarding",
       );
 
-      response.status(status).json({ message: getHttpErrorMessage(status) });
+      if (message === API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS) {
+        response.status(statusCode).json({ message });
+        return;
+      }
+
+      response.status(statusCode).json({
+        message: getHttpErrorMessage(statusCode),
+      });
     }
   }
   return { onboardUserToOrganizationController };

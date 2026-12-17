@@ -38,14 +38,12 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
     }
   }
 
-  async function checkEmailExists(email: string): Promise<boolean> {
+  async function findUserByEmail(email: string): Promise<{ id: string } | null> {
     try {
-      const user = await database.user.findFirst({
+      return await database.user.findFirst({
         where: { email: { equals: email, mode: "insensitive" } },
         select: { id: true },
       });
-
-      return user !== null;
     } catch (error) {
       throw handleAndLogPrismaError(error);
     }
@@ -123,7 +121,7 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
     }
   }
 
-  return { checkEmailExists, createUser };
+  return { findUserByEmail, createUser };
 }
 
 export type UserService = ReturnType<typeof createUserService>;
