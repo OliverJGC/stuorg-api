@@ -1,11 +1,10 @@
 import { getLogger } from "../infrastructure/logging/logger.js";
 import type { RequestHandler } from "express";
 import type { AuthService } from "../modules/auth/authService.js";
-import { HttpError } from "../types/httpError.js";
+import type { HttpError } from "../types/httpError.js";
 import { API_MESSAGE } from "../utils/constants.js";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "../utils/constants.js";
 import { setSessionCookies, clearSessionCookies } from "../utils/cookies.js";
-import { getHttpErrorMessage } from "../utils/errorHelpers.js";
 
 export function requireAuthMiddleware(authService: AuthService): RequestHandler {
   return async (request, response, next) => {
@@ -34,19 +33,25 @@ export function requireAuthMiddleware(authService: AuthService): RequestHandler 
       response.locals.user = user;
       response.locals.memberships = memberships;
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
+      const { statusCode, message } = error as HttpError;
 
-      getLogger().warn(
-        { operation: "requireAuthMiddleware", status },
-        "[requireAuthMiddleware] Session restoration failed",
-      );
+      if (statusCode >= 500) {
+        getLogger().error(
+          { operation: "requireAuthMiddleware", status: statusCode },
+          "[requireAuthMiddleware] Session restoration failed",
+        );
+      } else {
+        getLogger().warn(
+          { operation: "requireAuthMiddleware", status: statusCode },
+          "[requireAuthMiddleware] Session restoration failed",
+        );
+      }
 
-      // Clear session cookies if the error is due to an invalid or expired session
-      if (status === 401) {
+      if (statusCode === 401) {
         clearSessionCookies(response, cookieOptions);
       }
 
-      response.status(status).json({ message: getHttpErrorMessage(status) });
+      response.status(statusCode).json({ message });
       return;
     }
 

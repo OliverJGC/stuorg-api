@@ -1,3 +1,4 @@
+import { API_MESSAGE } from "../../src/utils/constants.js";
 import { jest } from "@jest/globals";
 import { Prisma } from "@prisma/client";
 
@@ -45,26 +46,26 @@ describe("handleAndLogPrismaError", () => {
   });
 
   it("passes an existing HttpError through without logging it again", () => {
-    const error = new HttpError("internal provider error", 422);
+    const error = new HttpError(API_MESSAGE.UNPROCESSABLE_ENTITY, 422);
     expect(handleAndLogPrismaError(error)).toBe(error);
     expect(log.calls).toHaveLength(0);
   });
 
-  it("keeps database meaning internally", () => {
+  it("returns a client-facing conflict message", () => {
     const error = new Prisma.PrismaClientKnownRequestError("private database details", {
       code: "P2002",
       clientVersion: "test",
     });
     expect(handleAndLogPrismaError(error)).toMatchObject({
       statusCode: 409,
-      message: "Unique constraint violation",
+      message: API_MESSAGE.CONFLICT,
     });
   });
 
   it("uses a generic response for unexpected errors", () => {
     expect(handleAndLogPrismaError(new Error("private details"))).toMatchObject({
       statusCode: 500,
-      message: "Unexpected database error",
+      message: API_MESSAGE.INTERNAL_SERVER_ERROR,
     });
   });
 
@@ -75,7 +76,7 @@ describe("handleAndLogPrismaError", () => {
     });
     expect(handleAndLogPrismaError(error)).toMatchObject({
       statusCode: 500,
-      message: "Unknown database error",
+      message: API_MESSAGE.INTERNAL_SERVER_ERROR,
     });
     expect(log.calls).toEqual([
       [{ dependency: "prisma", code: "unknown", status: 500 }, "Database operation failed"],

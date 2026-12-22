@@ -27,6 +27,7 @@ export const API_MESSAGE = {
   SERVICE_UNAVAILABLE: "The service is temporarily unavailable.",
   UNPROCESSABLE_ENTITY: "The request cannot be processed.",
   UNSUPPORTED_ENCODING: "The request encoding is not supported.",
+  USER_CREATION_CLEANUP_FAILED: "User creation and auth account cleanup failed",
 } as const;
 
 export const HTTP_STATUS_MESSAGES: Record<number, string> = {

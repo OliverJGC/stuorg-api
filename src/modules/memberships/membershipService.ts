@@ -16,7 +16,7 @@ export function createMembershipService(database: PrismaClient) {
         { operation: "onboardUserToOrganization", status: 400 },
         "[membershipService] Invalid membership data",
       );
-      throw new HttpError("Invalid membership data", 400);
+      throw new HttpError(API_MESSAGE.BAD_REQUEST, 400);
     }
 
     const { userId, organizationId, role, isAdmin } = input.data;

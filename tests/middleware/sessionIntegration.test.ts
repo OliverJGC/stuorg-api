@@ -99,7 +99,7 @@ test.each([
 ] as const)(
   "%s %s clears rejected sessions and preserves cookies on outages",
   async (method, path, operation) => {
-    authService[operation].mockRejectedValueOnce(new HttpError("provider details", 401));
+    authService[operation].mockRejectedValueOnce(new HttpError(API_MESSAGE.UNAUTHORIZED, 401));
     authService[operation].mockRejectedValueOnce(new Error("private dependency details"));
 
     const makeRequest = () => {

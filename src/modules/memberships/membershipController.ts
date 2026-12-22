@@ -7,7 +7,6 @@ import { validateOnboardUserSchema } from "./membershipSchema.js";
 import { API_MESSAGE } from "../../utils/constants.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
 import type { HttpError } from "../../types/httpError.js";
-import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 
 type MembershipController = {
   onboardUserToOrganizationController: RequestHandler;
@@ -70,18 +69,12 @@ export function createMembershipController(
 
       getLogger().error(
         { operation: "onboardUserToOrganizationController", status: statusCode },
-        "[membershipController] Error during user onboarding",
+        "[membershipController] User onboarding request failed",
       );
 
-      if (message === API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS) {
-        response.status(statusCode).json({ message });
-        return;
-      }
-
-      response.status(statusCode).json({
-        message: getHttpErrorMessage(statusCode),
-      });
+      response.status(statusCode).json({ message });
     }
   }
+
   return { onboardUserToOrganizationController };
 }

@@ -118,7 +118,7 @@ test("creates a user and then a membership", async () => {
 });
 
 test("preserves the user service's unavailable status and skips membership creation", async () => {
-  createUser.mockRejectedValue(new HttpError("Auth service unavailable", 503));
+  createUser.mockRejectedValue(new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503));
   await request(app)
     .post(route)
     .set("Cookie", mockAccessCookie)
@@ -128,9 +128,7 @@ test("preserves the user service's unavailable status and skips membership creat
 });
 
 test("keeps other membership conflict details private", async () => {
-  onboardUserToOrganization.mockRejectedValue(
-    new HttpError("Foreign key constraint violation", 409),
-  );
+  onboardUserToOrganization.mockRejectedValue(new HttpError(API_MESSAGE.CONFLICT, 409));
   await request(app)
     .post(route)
     .set("Cookie", mockAccessCookie)
@@ -179,7 +177,7 @@ test("returns a clear message when the existing user already belongs to the orga
 });
 
 test("reports email lookup errors without creating a user", async () => {
-  findUserByEmail.mockRejectedValue(new HttpError("Database unavailable", 503));
+  findUserByEmail.mockRejectedValue(new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503));
   await request(app)
     .post(route)
     .set("Cookie", mockAccessCookie)

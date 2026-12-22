@@ -83,7 +83,7 @@ describe("HTTP logging", () => {
     expect(events()).toHaveLength(0);
   });
 
-  it("uses one request ID across provider, controller, and HTTP logs", async () => {
+  it("uses one request ID across service, controller, and HTTP logs", async () => {
     const { app, events, lines } = captureApp();
     authService.signIn.mockImplementation(createAuthServiceDependencies().service.signIn);
     jest.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -106,7 +106,11 @@ describe("HTTP logging", () => {
       expect.objectContaining({ msg: "[authService] Auth provider rejected session request" }),
     );
     expect(events()).toContainEqual(
-      expect.objectContaining({ msg: "[authController] Authentication request failed" }),
+      expect.objectContaining({
+        msg: "[authController] Sign-in request failed",
+        operation: "signInController",
+        status: 401,
+      }),
     );
     const summaries = events().filter((event) => event.duration_ms !== undefined);
     expect(summaries).toHaveLength(1);

@@ -1,3 +1,5 @@
+import { getHttpErrorMessage } from "../../../src/utils/errorHelpers.js";
+import { API_MESSAGE } from "../../../src/utils/constants.js";
 import { jest } from "@jest/globals";
 import request from "supertest";
 import { createAppConfig } from "../../mocks/configMocks.js";
@@ -47,17 +49,19 @@ describe("auth routes", () => {
   });
 
   it("returns a generic response for invalid credentials", async () => {
-    service.signIn.mockRejectedValue(new HttpError("private provider detail", 401));
+    service.signIn.mockRejectedValue(new HttpError(API_MESSAGE.UNAUTHORIZED, 401));
     const response = await request(app)
       .post("/auth/sign-in")
       .set("Origin", origin)
       .send({ email: "a@utep.edu", password: "wrong" });
     expect(response.status).toBe(401);
-    expect(JSON.stringify(response.body)).not.toContain("private provider detail");
+    expect(response.body).toEqual({ message: API_MESSAGE.UNAUTHORIZED });
   });
 
   it("returns an unavailable response without clearing sessions on provider failure", async () => {
-    service.authenticateSession.mockRejectedValue(new HttpError("private provider detail", 503));
+    service.authenticateSession.mockRejectedValue(
+      new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503),
+    );
     const response = await request(app)
       .get("/auth/session")
       .set("Origin", origin)
@@ -146,14 +150,14 @@ test("rejects invalid sign-in input", async () => {
 });
 
 test.each([401, 503])("handles sign-out failure %i", async (status) => {
-  service.signOut.mockRejectedValueOnce(new HttpError("private", status));
+  service.signOut.mockRejectedValueOnce(new HttpError(getHttpErrorMessage(status), status));
   const response = await request(app).post("/auth/sign-out").set("Origin", origin);
   expect(response.status).toBe(status);
   expect(Boolean(response.headers["set-cookie"])).toBe(status === 401);
 });
 
 test("clears cookies when session restoration fails with 401", async () => {
-  service.authenticateSession.mockRejectedValueOnce(new HttpError("expired", 401));
+  service.authenticateSession.mockRejectedValueOnce(new HttpError(API_MESSAGE.UNAUTHORIZED, 401));
   const response = await request(app)
     .get("/auth/session")
     .set("Origin", origin)
@@ -163,7 +167,7 @@ test("clears cookies when session restoration fails with 401", async () => {
 });
 
 test("passes malformed cookie encoding to session validation", async () => {
-  service.authenticateSession.mockRejectedValue(new HttpError("Invalid session", 401));
+  service.authenticateSession.mockRejectedValue(new HttpError(API_MESSAGE.UNAUTHORIZED, 401));
   const response = await request(app)
     .get("/auth/session")
     .set("Origin", origin)

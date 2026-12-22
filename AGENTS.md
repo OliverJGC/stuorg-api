@@ -1,6 +1,6 @@
 # API Conventions
 
-1. Use `API_MESSAGE` from the constants module for client-facing response messages in controllers and error handling.
+1. Use `API_MESSAGE` from the constants module for all client-facing messages, including messages passed to `HttpError`.
 
 2. Use camelCase for files, folders, functions, and variables; PascalCase for types; and UPPER_SNAKE_CASE for constants.
 
@@ -30,9 +30,9 @@
    getLogger().info({ operation: "createOrganizationController", status: 201 }, "[organizationController] Returning organization creation response");
    ```
 
-10. Let HTTP middleware log the final request outcome. Controllers may also log the response they intend to return.
+10. Let HTTP middleware log the final request outcome. Controllers may log the responses they intend to return.
 
-11. Log dependency failures once and service decisions separately.
+11. Services log dependency failures once and log service decisions separately. Controllers log their own operation failures with the operation name, HTTP status, and a controlled message. Authentication middleware logs session restoration failures, using warnings for client errors and errors for server failures.
 
 12. Log schema validation failures as warnings. Never log the request body or its values.
 
@@ -50,3 +50,9 @@
    - Keep mock data and functions in the test file that uses them. When a second test file needs the same mock, move it to `tests/mocks/` and import it in both.
    - Group shared mocks by entity in files such as `authMocks.ts`, `membershipMocks.ts`, and `organizationMocks.ts`.
    - Keep Jest mock registration calls, such as `jest.mock(...)`, and test-specific setup for navigation, API configuration, and fetch in the test files that use them.
+
+16. Services must translate dependency errors into `HttpError` with an appropriate HTTP status code and client-facing message.
+
+17. Controllers must catch service errors and return the `HttpError` status code and message directly.
+
+18. Global error middleware handles invalid JSON, payload limits, unsupported encoding, unknown routes, and unexpected unhandled errors.

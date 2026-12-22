@@ -1,10 +1,9 @@
 import type { Request, RequestHandler, Response } from "express";
 
 import { getLogger } from "../../infrastructure/logging/logger.js";
-import { HttpError } from "../../types/httpError.js";
+import type { HttpError } from "../../types/httpError.js";
 import { ACCESS_COOKIE, API_MESSAGE, REFRESH_COOKIE } from "../../utils/constants.js";
 import { clearSessionCookies, setSessionCookies } from "../../utils/cookies.js";
-import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 import { signInSchema } from "./authSchema.js";
 import type { AuthService } from "./authService.js";
 
@@ -37,19 +36,18 @@ export function createAuthController(service: AuthService): AuthController {
       );
       response.json({ ok: true });
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
+      const { statusCode, message } = error as HttpError;
 
-      if (status === 401) {
+      getLogger().error(
+        { operation: "signInController", status: statusCode },
+        "[authController] Sign-in request failed",
+      );
+
+      if (statusCode === 401) {
         clearSessionCookies(response, cookieOptions);
       }
 
-      getLogger().error(
-        { operation: "signInController", status },
-        "[authController] Authentication request failed",
-      );
-      response.status(status).json({
-        message: getHttpErrorMessage(status),
-      });
+      response.status(statusCode).json({ message });
     }
   }
 
@@ -83,19 +81,18 @@ export function createAuthController(service: AuthService): AuthController {
         memberships: result.memberships,
       });
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
+      const { statusCode, message } = error as HttpError;
 
-      if (status === 401) {
+      getLogger().error(
+        { operation: "restoreSessionController", status: statusCode },
+        "[authController] Session restoration request failed",
+      );
+
+      if (statusCode === 401) {
         clearSessionCookies(response, cookieOptions);
       }
 
-      getLogger().error(
-        { operation: "restoreSessionController", status },
-        "[authController] Authentication request failed",
-      );
-      response.status(status).json({
-        message: getHttpErrorMessage(status),
-      });
+      response.status(statusCode).json({ message });
     }
   }
 
@@ -110,19 +107,18 @@ export function createAuthController(service: AuthService): AuthController {
       );
       response.json({ ok: true });
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
+      const { statusCode, message } = error as HttpError;
 
-      if (status === 401) {
+      getLogger().error(
+        { operation: "signOutController", status: statusCode },
+        "[authController] Sign-out request failed",
+      );
+
+      if (statusCode === 401) {
         clearSessionCookies(response, cookieOptions);
       }
 
-      getLogger().error(
-        { operation: "signOutController", status },
-        "[authController] Authentication request failed",
-      );
-      response.status(status).json({
-        message: getHttpErrorMessage(status),
-      });
+      response.status(statusCode).json({ message });
     }
   }
 

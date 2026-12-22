@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 
 import { getLogger } from "../../infrastructure/logging/logger.js";
+import { API_MESSAGE } from "../../utils/constants.js";
 import { HttpError } from "../../types/httpError.js";
 import { handleAndLogPrismaError } from "../../utils/handleAndLogPrismaError.js";
 import { userCreationSchema } from "./userSchema.js";
@@ -34,7 +35,7 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "cleanupUser", status: 503, userId },
         "[userService] Auth account cleanup failed",
       );
-      throw new HttpError("User creation and auth account cleanup failed", 500);
+      throw new HttpError(API_MESSAGE.USER_CREATION_CLEANUP_FAILED, 500);
     }
   }
 
@@ -54,7 +55,7 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
 
     if (!input.success) {
       getLogger().warn({ operation: "createUser", status: 400 }, "[userService] Invalid user data");
-      throw new HttpError("Invalid user data", 400);
+      throw new HttpError(API_MESSAGE.BAD_REQUEST, 400);
     }
 
     const { firstName, lastName, email, password } = input.data;
@@ -75,7 +76,7 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "createUser", status: 503 },
         "[userService] Auth account creation failed",
       );
-      throw new HttpError("Auth service unavailable", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
     if (!authResponse.ok) {
@@ -83,7 +84,7 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "createUser", status: 503, providerStatus: authResponse.status },
         "[userService] Auth account creation failed",
       );
-      throw new HttpError("Auth account creation failed", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
     let userId: string;
@@ -95,7 +96,7 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "createUser", status: 503 },
         "[userService] Auth provider returned invalid user data",
       );
-      throw new HttpError("Invalid auth service response", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
     getLogger().info({ operation: "createUser" }, "[userService] Created auth account");

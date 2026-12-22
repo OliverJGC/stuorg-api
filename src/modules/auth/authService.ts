@@ -1,5 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 
+import { API_MESSAGE } from "../../utils/constants.js";
+import { handleAndLogPrismaError } from "../../utils/handleAndLogPrismaError.js";
+import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 import { HttpError } from "../../types/httpError.js";
 import type { AuthSession, ProviderSession, RestoredSession, SessionUser } from "./types.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
@@ -16,7 +19,7 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "authRequest", status: 503 },
         "[authService] Auth service unavailable",
       );
-      throw new HttpError("Auth service unavailable", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
   }
 
@@ -27,17 +30,17 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
     });
 
     if (!response.ok) {
+      let status = 401;
+      if (response.status >= 500) {
+        status = 503;
+      } else if (response.status === 429) {
+        status = 429;
+      }
       getLogger().warn(
-        {
-          operation: "sessionRequest",
-          status: response.status >= 500 ? 503 : response.status === 429 ? 429 : 401,
-        },
+        { operation: "sessionRequest", status },
         "[authService] Auth provider rejected session request",
       );
-      throw new HttpError(
-        "Authentication failed",
-        response.status >= 500 ? 503 : response.status === 429 ? 429 : 401,
-      );
+      throw new HttpError(getHttpErrorMessage(status), status);
     }
     let data: ProviderSession;
 
@@ -56,7 +59,7 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "sessionRequest", status: 503 },
         "[authService] Auth provider returned an invalid session",
       );
-      throw new HttpError("Invalid auth service response", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
     return {
@@ -85,27 +88,27 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
         { operation: "getUser", status: 503 },
         "[authService] Auth provider user lookup failed",
       );
-      throw new HttpError("Auth service unavailable", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
-    let user: { id?: unknown };
+    let user: { id?: unknown } | null;
 
     try {
-      user = (await response.json()) as { id?: unknown };
+      user = (await response.json()) as { id?: unknown } | null;
     } catch {
       getLogger().error(
         { operation: "getUser", status: 503 },
         "[authService] Auth provider returned invalid user data",
       );
-      throw new HttpError("Invalid auth service response", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
-    if (typeof user.id !== "string" || !user.id) {
+    if (typeof user?.id !== "string" || !user.id) {
       getLogger().error(
         { operation: "getUser", status: 503 },
         "[authService] Auth provider returned invalid user data",
       );
-      throw new HttpError("Invalid auth service response", 503);
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
     }
 
     return user.id;
@@ -136,34 +139,38 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
           { operation: "authenticateSession", status: 401 },
           "[authService] Session expired",
         );
-        throw new HttpError("Session expired", 401);
+        throw new HttpError(API_MESSAGE.UNAUTHORIZED, 401);
       }
 
-      // Load the authenticated user and their organization memberships.
-      const user = await database.user.findUniqueOrThrow({
-        where: { id: userId },
-        select: { id: true, firstName: true, lastName: true, email: true },
-      });
+      try {
+        // Load the authenticated user and their organization memberships.
+        const user = await database.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { id: true, firstName: true, lastName: true, email: true },
+        });
 
-      // Load the user's memberships from the database, including organization names.
-      const membershipsFromDatabase = await database.membership.findMany({
-        where: { userId: user.id },
-        select: {
-          id: true,
-          userId: true,
-          organizationId: true,
-          organization: { select: { name: true } },
-          role: true,
-          isAdmin: true,
-        },
-        orderBy: { organization: { name: "asc" } },
-      });
+        // Load the user's memberships from the database, including organization names.
+        const membershipsFromDatabase = await database.membership.findMany({
+          where: { userId: user.id },
+          select: {
+            id: true,
+            userId: true,
+            organizationId: true,
+            organization: { select: { name: true } },
+            role: true,
+            isAdmin: true,
+          },
+          orderBy: { organization: { name: "asc" } },
+        });
 
-      getLogger().info(
-        { operation: "authenticateSession" },
-        "[authService] Authenticated session and loaded memberships",
-      );
-      return { user, memberships: membershipsFromDatabase, refreshedSession };
+        getLogger().info(
+          { operation: "authenticateSession" },
+          "[authService] Authenticated session and loaded memberships",
+        );
+        return { user, memberships: membershipsFromDatabase, refreshedSession };
+      } catch (error) {
+        throw handleAndLogPrismaError(error);
+      }
     },
 
     async signOut(
@@ -198,7 +205,7 @@ export function createAuthService(database: PrismaClient, baseUrl: string, apiKe
           { operation: "signOut", status: 503 },
           "[authService] Auth provider logout failed",
         );
-        throw new HttpError("Auth service unavailable", 503);
+        throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
       }
 
       getLogger().info({ operation: "signOut" }, "[authService] Signed out session");

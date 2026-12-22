@@ -2,7 +2,6 @@ import type { Request, RequestHandler, Response } from "express";
 
 import { API_MESSAGE } from "../../utils/constants.js";
 import type { HttpError } from "../../types/httpError.js";
-import { getHttpErrorMessage } from "../../utils/errorHelpers.js";
 import { getLogger } from "../../infrastructure/logging/logger.js";
 import { validateNameSchema } from "./organizationSchema.js";
 import type { OrganizationService } from "./organizationService.js";
@@ -35,16 +34,14 @@ export function createOrganizationController(
 
       response.status(200).json({ name: result.name, isAvailable: result.isAvailable });
     } catch (error) {
-      const { statusCode } = error as HttpError;
+      const { statusCode, message } = error as HttpError;
 
       getLogger().error(
         { operation: "validateOrganizationNameController", status: statusCode },
         "[organizationController] Organization name validation failed",
       );
 
-      response.status(statusCode).json({
-        message: getHttpErrorMessage(statusCode),
-      });
+      response.status(statusCode).json({ message });
     }
   }
 

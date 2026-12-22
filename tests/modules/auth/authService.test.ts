@@ -1,3 +1,4 @@
+import { API_MESSAGE } from "../../../src/utils/constants.js";
 import { jest } from "@jest/globals";
 import { createAuthServiceDependencies, mockProfile as user } from "../../mocks/authMocks.js";
 
@@ -62,11 +63,14 @@ test("refreshes an expired session and validates the new access token", async ()
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
-test("propagates profile lookup errors", async () => {
+test("translates profile lookup errors", async () => {
   const error = new Error("Record not found");
   fetchMock.mockResolvedValueOnce(json({ id: "user-one" }));
   findUniqueOrThrow.mockRejectedValueOnce(error);
-  await expect(service.authenticateSession("access", "refresh")).rejects.toBe(error);
+  await expect(service.authenticateSession("access", "refresh")).rejects.toMatchObject({
+    status: 500,
+    message: API_MESSAGE.INTERNAL_SERVER_ERROR,
+  });
   expect(findMany).not.toHaveBeenCalled();
 });
 
