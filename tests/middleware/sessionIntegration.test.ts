@@ -8,6 +8,7 @@ import { requireAuthMiddleware } from "../../src/middleware/requiereAuthMiddlewa
 import { requireMembershipAccessMiddleware } from "../../src/middleware/requiereMembershipAccess.js";
 import {
   createAuthServiceMock,
+  createAuthServiceDependencies,
   mockUser as user,
   mockRestoredSession as session,
   mockRefreshedSession as refreshedSession,
@@ -210,4 +211,42 @@ test("omits CORS access headers for sign-in from an unconfigured origin", async 
 
   expect(response.headers["access-control-allow-origin"]).toBeUndefined();
   expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
+});
+
+test("rejects a revoked session on a protected route and clears both cookies", async () => {
+  authService.authenticateSession.mockRejectedValue(new HttpError(API_MESSAGE.UNAUTHORIZED, 401));
+  const response = await request(app)
+    .get("/unregistered")
+    .set("Cookie", cookie)
+    .expect(401, { message: API_MESSAGE.UNAUTHORIZED });
+  expectClearedCookies(response.headers["set-cookie"]);
+});
+
+test("rejects a protected request when the provider rejects its access and refresh tokens", async () => {
+  const { service, findUniqueOrThrow, findMany } = createAuthServiceDependencies();
+  const provider = jest.spyOn(globalThis, "fetch");
+  provider
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(new Response(null, { status: 400 }));
+  try {
+    const fixture = express();
+    fixture.locals.cookieOptions = createCookieOptions(createAppConfig);
+    fixture.use(cookieParser());
+    const handler = jest.fn();
+    fixture.get("/protected", requireAuthMiddleware(service), handler);
+
+    const result = await request(fixture).get("/protected").set("Cookie", cookie).expect(401, {
+      message: API_MESSAGE.UNAUTHORIZED,
+    });
+
+    expectClearedCookies(result.headers["set-cookie"]);
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(provider.mock.calls[0]?.[0]).toContain("/auth/v1/user");
+    expect(provider.mock.calls[1]?.[0]).toContain("grant_type=refresh_token");
+    expect(findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(findMany).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  } finally {
+    provider.mockRestore();
+  }
 });

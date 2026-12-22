@@ -17,3 +17,8 @@ export const validateOnboardUserSchema = z.object({
   role: z.string().trim().min(1).max(50),
   isAdmin: z.boolean(),
 });
+
+export const validateUpdatePasswordSchema = z.object({
+  email: userCreationSchema.shape.email,
+  password: userCreationSchema.shape.password,
+});

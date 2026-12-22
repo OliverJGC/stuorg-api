@@ -20,5 +20,12 @@ export function createMembershipRouter(
     membershipController.onboardUserToOrganizationController,
   );
 
+  router.patch(
+    "/:organizationId/update-password",
+    requireMembershipAccessMiddleware,
+    requireAdminAccessMiddleware,
+    membershipController.updateUserPasswordController,
+  );
+
   return router;
 }

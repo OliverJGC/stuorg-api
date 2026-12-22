@@ -12,15 +12,35 @@ const input = {
 };
 const membership = { id: "membership", ...input, organization: { name: "Chess Club" } };
 const findFirst = jest.fn<() => Promise<unknown>>();
+const findMany = jest.fn<() => Promise<unknown>>();
 const create = jest.fn<() => Promise<unknown>>();
-const database = { membership: { findFirst, create } } as unknown as PrismaClient;
+const database = { membership: { findFirst, findMany, create } } as unknown as PrismaClient;
 const service = createMembershipService(database);
 
 beforeEach(() => {
   findFirst.mockReset();
+  findMany.mockReset();
   create.mockReset();
   findFirst.mockResolvedValue(null);
   create.mockResolvedValue(membership);
+});
+
+test("returns an empty list when the requested user has no memberships", async () => {
+  const memberships: (typeof membership)[] = [];
+  findMany.mockResolvedValue(memberships);
+
+  await expect(service.getMembershipByUserId(input.userId)).resolves.toEqual(memberships);
+  expect(findMany).toHaveBeenCalledWith({
+    where: { userId: input.userId },
+    select: {
+      id: true,
+      userId: true,
+      organizationId: true,
+      organization: { select: { name: true } },
+      role: true,
+      isAdmin: true,
+    },
+  });
 });
 
 test("creates a membership when one does not already exist", async () => {
@@ -43,7 +63,7 @@ test("rejects a duplicate membership", async () => {
   expect(create).not.toHaveBeenCalled();
 });
 
-test("reports the same conflict if another request creates the membership first", async () => {
+test("reports a generic conflict if another request creates the membership first", async () => {
   create.mockRejectedValue(
     new Prisma.PrismaClientKnownRequestError("Unique constraint violation", {
       code: "P2002",
@@ -54,7 +74,7 @@ test("reports the same conflict if another request creates the membership first"
 
   await expect(service.onboardUserToOrganization(input)).rejects.toMatchObject({
     statusCode: 409,
-    message: API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS,
+    message: API_MESSAGE.CONFLICT,
   });
 });
 
@@ -64,4 +84,17 @@ test("rejects invalid input before querying the database", async () => {
   });
   expect(findFirst).not.toHaveBeenCalled();
   expect(create).not.toHaveBeenCalled();
+});
+
+test("finds memberships belonging to the target user", async () => {
+  findMany.mockResolvedValue([membership]);
+  await expect(service.getMembershipByUserId(input.userId)).resolves.toEqual([membership]);
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { userId: input.userId } }),
+  );
+});
+
+test("reports membership lookup failures", async () => {
+  findMany.mockRejectedValue(new Error("database"));
+  await expect(service.getMembershipByUserId(input.userId)).rejects.toMatchObject({ status: 500 });
 });

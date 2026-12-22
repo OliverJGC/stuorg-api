@@ -8,6 +8,26 @@ import { membershipCreationSchema } from "./membershipSchema.js";
 import type { Membership, UserToOnboard } from "./types.js";
 
 export function createMembershipService(database: PrismaClient) {
+  async function getMembershipByUserId(userId: string): Promise<Membership[]> {
+    try {
+      const memberships = await database.membership.findMany({
+        where: { userId },
+        select: {
+          id: true,
+          userId: true,
+          organizationId: true,
+          organization: { select: { name: true } },
+          role: true,
+          isAdmin: true,
+        },
+      });
+
+      return memberships;
+    } catch (error) {
+      throw handleAndLogPrismaError(error);
+    }
+  }
+
   async function onboardUserToOrganization(userToOnboard: UserToOnboard): Promise<Membership> {
     const input = membershipCreationSchema.safeParse(userToOnboard);
 
@@ -56,16 +76,6 @@ export function createMembershipService(database: PrismaClient) {
         },
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        const target = error.meta?.target;
-        if (
-          Array.isArray(target) &&
-          target.includes("userId") &&
-          target.includes("organizationId")
-        ) {
-          throw new HttpError(API_MESSAGE.MEMBERSHIP_ALREADY_EXISTS, 409);
-        }
-      }
       throw handleAndLogPrismaError(error);
     }
 
@@ -77,7 +87,7 @@ export function createMembershipService(database: PrismaClient) {
     return membership;
   }
 
-  return { onboardUserToOrganization };
+  return { getMembershipByUserId, onboardUserToOrganization };
 }
 
 export type MembershipService = ReturnType<typeof createMembershipService>;

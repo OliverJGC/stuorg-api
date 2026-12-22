@@ -123,3 +123,32 @@ test.each([json({}, 400), json({}, 401), json({}, 429), json({}, 500), json({ id
     expect(create).not.toHaveBeenCalled();
   },
 );
+
+test("updates only the target Auth password using server credentials", async () => {
+  fetchMock.mockResolvedValueOnce(json({ id }));
+  await expect(service.updateUserPassword(id, input.password)).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith(`https://example.supabase.co/auth/v1/admin/users/${id}`, {
+    method: "PUT",
+    headers: {
+      apikey: "secret",
+      Authorization: "Bearer secret",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ password: input.password }),
+  });
+  expect(create).not.toHaveBeenCalled();
+});
+
+test.each([400, 503])("maps a rejected password update (%s)", async (status) => {
+  fetchMock.mockResolvedValueOnce(json({}, status));
+  await expect(service.updateUserPassword(id, input.password)).rejects.toMatchObject({
+    status: 503,
+  });
+});
+
+test("maps network failure during password update", async () => {
+  fetchMock.mockRejectedValueOnce(new Error("network"));
+  await expect(service.updateUserPassword(id, input.password)).rejects.toMatchObject({
+    status: 503,
+  });
+});

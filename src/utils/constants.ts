@@ -28,6 +28,7 @@ export const API_MESSAGE = {
   UNPROCESSABLE_ENTITY: "The request cannot be processed.",
   UNSUPPORTED_ENCODING: "The request encoding is not supported.",
   USER_CREATION_CLEANUP_FAILED: "User creation and auth account cleanup failed",
+  USER_NOT_MEMBER: "User is not a member of this organization",
 } as const;
 
 export const HTTP_STATUS_MESSAGES: Record<number, string> = {

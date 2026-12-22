@@ -122,7 +122,37 @@ export function createUserService(database: PrismaClient, baseUrl: string, apiKe
     }
   }
 
-  return { findUserByEmail, createUser };
+  async function updateUserPassword(userId: string, newPassword: string): Promise<void> {
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ password: newPassword }),
+      });
+    } catch {
+      getLogger().error(
+        { operation: "updateUserPassword", status: 503 },
+        "[userService] Auth account password update failed",
+      );
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
+    }
+
+    if (!response.ok) {
+      getLogger().error(
+        { operation: "updateUserPassword", status: 503, providerStatus: response.status },
+        "[userService] Auth account password update failed",
+      );
+      throw new HttpError(API_MESSAGE.SERVICE_UNAVAILABLE, 503);
+    }
+
+    getLogger().info(
+      { operation: "updateUserPassword" },
+      "[userService] Updated user password in auth service",
+    );
+  }
+
+  return { findUserByEmail, createUser, updateUserPassword };
 }
 
 export type UserService = ReturnType<typeof createUserService>;
